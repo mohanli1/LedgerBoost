@@ -7,7 +7,7 @@ import java.net.URL
 
 /** 开源仓库与版本信息（推送仓库后请保持地址一致） */
 object AboutInfo {
-    const val VERSION_FALLBACK = "1.1.1"
+    const val VERSION_FALLBACK = "1.1.2"
     const val REPO_URL = "https://github.com/mohanli1/LedgerBoost"
     const val RELEASES_URL = "$REPO_URL/releases"
     const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"

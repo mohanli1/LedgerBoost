@@ -446,6 +446,7 @@ class LedgerAccessibilityService : AccessibilityService() {
         val sentAt = SystemClock.elapsedRealtime()
 
         if (target == ActionLauncher.LIKEJZ_PACKAGE) {
+            // Like记账 自身有 320ms + 1200ms 两段延迟再截屏，冷启动更慢，2 秒判断会误报
             mainHandler.postDelayed({
                 if (seq != linkVerifySeq) return@postDelayed
                 val responded = lastForegroundPkg == target || lastLikeJzWindowAt >= sentAt
@@ -453,11 +454,13 @@ class LedgerAccessibilityService : AccessibilityService() {
                     addEvent("Like记账 已响应：识屏悬浮窗出现")
                 } else {
                     addEvent(
-                        "已发送给 Like记账，但未检测到识屏悬浮窗：" +
-                                "请确认 Like记账 内已配置 AI 模型并开启「AI 一键识屏」（支付、密码等受保护页面无法识屏）"
+                        "已向 Like记账 发送识屏请求，但 4.5 秒内未检测到它的悬浮窗。" +
+                                "若屏幕上确实没有出现悬浮窗，原因在 Like记账 一侧（它的提示会被系统吞掉）：" +
+                                "确认已配置 AI 模型并开启「AI 悬浮识屏」、已允许 Like记账「悬浮窗/显示在其他应用上层」，" +
+                                "且「Like记账 · 自动记账」无障碍处于运行状态（可给 Like记账 授予 WRITE_SECURE_SETTINGS 防被杀）"
                     )
                 }
-            }, 2000L)
+            }, 4500L)
             return
         }
 

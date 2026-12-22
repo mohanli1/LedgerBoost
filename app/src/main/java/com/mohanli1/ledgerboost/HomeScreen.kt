@@ -817,10 +817,70 @@ fun HomeScreen() {
                                             ok = likeJzReady,
                                             label = "Like记账 识屏",
                                             text = if (likeJzReady) {
-                                                "「自动记账」无障碍已开启；还需在 Like记账 内配置 AI 模型"
+                                                "「自动记账」无障碍已开启；还需在 Like记账 内配置 AI 模型并允许悬浮窗"
                                             } else {
                                                 "未开启「Like记账 · 自动记账」无障碍，识屏不会生效"
                                             }
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 85.dp, top = 2.dp, bottom = 4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            SmallButton(
+                                                text = "Like记账 权限",
+                                                onClick = {
+                                                    openPackageDetails(ctx, ActionLauncher.LIKEJZ_PACKAGE)
+                                                }
+                                            )
+                                            SmallButton(
+                                                text = "Shizuku 授权保活",
+                                                onClick = {
+                                                    if (!shizukuGranted) {
+                                                        Toast.makeText(
+                                                            ctx,
+                                                            "请先在「保活」页授权 Shizuku",
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                        KeepAlive.requestShizukuPermission(REQUEST_SHIZUKU)
+                                                    } else if (busy.isEmpty()) {
+                                                        scope.launch {
+                                                            busy = "Like记账 授权"
+                                                            val res = withContext(Dispatchers.IO) {
+                                                                val r = KeepAlive.grantWriteSecureSettings(
+                                                                    ActionLauncher.LIKEJZ_PACKAGE
+                                                                )
+                                                                val ok = KeepAlive.hasWriteSecureSettings(
+                                                                    ActionLauncher.LIKEJZ_PACKAGE
+                                                                )
+                                                                r to ok
+                                                            }
+                                                            busy = ""
+                                                            val ok = res.second
+                                                            val out = res.first.out.ifBlank {
+                                                                if (res.first.code == 0) "已授权" else "code=${res.first.code}"
+                                                            }
+                                                            LedgerAccessibilityService.addEvent(
+                                                                "Shizuku 为 Like记账 授予 WRITE_SECURE_SETTINGS：" +
+                                                                        if (ok) "成功" else "未生效（$out）"
+                                                            )
+                                                            Toast.makeText(
+                                                                ctx,
+                                                                if (ok) "已为 Like记账 授予保活权限" else "授权未生效：$out",
+                                                                Toast.LENGTH_LONG
+                                                            ).show()
+                                                        }
+                                                    }
+                                                }
+                                            )
+                                        }
+                                        Text(
+                                            "触发后没有悬浮窗时：到「Like记账 权限」里开启悬浮窗 / 显示在其他应用上层、后台弹出界面、自启动；再用「Shizuku 授权保活」给 Like记账 授予安全设置权限，防止它的无障碍被系统冻结。",
+                                            fontSize = 11.sp,
+                                            lineHeight = 16.sp,
+                                            color = summaryColor,
+                                            modifier = Modifier.padding(start = 85.dp, bottom = 4.dp)
                                         )
                                     }
                                     CheckRow(
@@ -1095,7 +1155,7 @@ fun HomeScreen() {
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "记账增强 v1.1.1 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
+                                    "记账增强 v1.1.2 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 16.sp
@@ -1497,6 +1557,26 @@ private fun PillButton(
 }
 
 @Composable
+private fun SmallButton(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = MiuixTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
 private fun MethodHeader(
     selected: Boolean,
     title: String,
@@ -1823,6 +1903,18 @@ private fun GuideStep(title: String, body: String) {
             lineHeight = 18.sp,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
         )
+    }
+}
+
+private fun openPackageDetails(ctx: Context, pkg: String) {
+    try {
+        ctx.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:$pkg"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (_: Exception) {
+        Toast.makeText(ctx, "无法打开 $pkg 的应用详情", Toast.LENGTH_SHORT).show()
     }
 }
 

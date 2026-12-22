@@ -13,7 +13,7 @@ import android.widget.Toast
 object TriggerRouter {
 
     /** 同一入口在极短时间内被系统重复派发时只执行一次（AI 键 / 系统启动钩子常见） */
-    private const val DEDUPE_MS = 2000L
+    private const val DEDUPE_MS = 4000L
     @Volatile private var lastExecuteAt = 0L
 
     /**

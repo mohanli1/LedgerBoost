@@ -210,6 +210,21 @@ object KeepAlive {
     // 对外功能
     // ═══════════════════════════════════════════════════════════
 
+    /** 用 shell 给指定包授予 WRITE_SECURE_SETTINGS（Like记账 高级保活接口需要） */
+    fun grantWriteSecureSettings(pkg: String): ShellResult {
+        val safe = pkg.replace(Regex("[^A-Za-z0-9._]"), "")
+        if (safe.isEmpty()) return ShellResult(-1, "包名无效")
+        return exec("pm grant $safe android.permission.WRITE_SECURE_SETTINGS")
+    }
+
+    /** 查询指定包是否已授予 WRITE_SECURE_SETTINGS */
+    fun hasWriteSecureSettings(pkg: String): Boolean {
+        val safe = pkg.replace(Regex("[^A-Za-z0-9._]"), "")
+        if (safe.isEmpty()) return false
+        val r = exec("dumpsys package $safe | grep WRITE_SECURE_SETTINGS")
+        return r.code == 0 && r.out.contains("granted=true")
+    }
+
     /** 一次性修复：重新把本服务写进已启用的无障碍列表 */
     fun repair(): ShellResult = exec(runScriptCmd(repairScript))
 
