@@ -24,6 +24,24 @@ object ActionLauncher {
         val intent = Intent(Intent.ACTION_VIEW, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        // 用户明确设置了目标包名时，优先按包名投递，不再固定写死成 Like记账，
+        // 这样换包名就能真正切到别的记账 App；投递前会再检查它能否处理这条 deep link。
+        val configured = AppPrefs.getTargetPackage(context).trim()
+        if (configured.isNotEmpty()) {
+            val probe = Intent(Intent.ACTION_VIEW, uri).setPackage(configured)
+            if (probe.resolveActivity(context.packageManager) != null) {
+                intent.setPackage(configured)
+                return intent
+            }
+            // 配置的包名不能处理这条链接：
+            //  - 链接已不是 likejz 协议（换软件时只改了快捷指令地址）→ 交给系统按地址匹配；
+            //  - 仍是 likejz 协议 → 显式保留配置的包名，让调用报明确错误，避免被别家抢走。
+            if (uri.scheme.equals("likejz", ignoreCase = true)) {
+                intent.setPackage(configured)
+                return intent
+            }
+        }
+        // 留空时：likejz:// 仍优先给 Like记账，避免被其他注册了同名 scheme 的应用抢走
         if (uri.scheme.equals("likejz", ignoreCase = true) &&
             isPackageInstalled(context, AppPrefs.DEFAULT_TARGET_PACKAGE)
         ) {
@@ -38,11 +56,21 @@ object ActionLauncher {
     /** 打开 deep link；成功返回 null，失败返回错误描述 */
     fun openLink(context: Context, raw: String): String? {
         val link = raw.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK }
+        val intent = buildViewIntent(context, link)
         return try {
-            context.startActivity(buildViewIntent(context, link))
+            if (intent.resolveActivity(context.packageManager) == null) {
+                val configured = AppPrefs.getTargetPackage(context).trim()
+                if (configured.isNotEmpty() && intent.`package` == configured) {
+                    return "目标应用 $configured 不支持 $link，请检查包名或快捷指令地址"
+                }
+                return "没有 App 能处理 $link"
+            }
+            context.startActivity(intent)
             null
         } catch (e: ActivityNotFoundException) {
-            "没有 App 能处理 $link"
+            val configured = AppPrefs.getTargetPackage(context).trim()
+            if (configured.isNotEmpty()) "目标应用 $configured 不支持 $link，请检查包名或快捷指令地址"
+            else "没有 App 能处理 $link"
         } catch (e: Exception) {
             "${e.javaClass.simpleName} ${e.message ?: ""}".trim()
         }
@@ -51,7 +79,12 @@ object ActionLauncher {
     /** 当前会被拉起的目标包名（用于跳转确认日志） */
     fun handlerPackage(context: Context, raw: String): String? {
         return try {
-            buildViewIntent(context, raw).resolveActivity(context.packageManager)?.packageName
+            val intent = buildViewIntent(context, raw)
+            val resolved = intent.resolveActivity(context.packageManager)?.packageName
+            if (resolved != null) return resolved
+            // 配置的包名不能处理链接时，也返回它，便于日志指出是谁出了问题
+            val configured = AppPrefs.getTargetPackage(context).trim()
+            configured.takeIf { it.isNotEmpty() && intent.`package` == it }
         } catch (_: Exception) {
             null
         }
@@ -70,9 +103,9 @@ object ActionLauncher {
     /** 快捷指令是否指向 Like记账（它的「AI 一键识屏」依赖自身无障碍服务弹悬浮窗） */
     fun isLikeJzLink(context: Context, raw: String): Boolean {
         val link = raw.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK }
-        val uri = Uri.parse(link)
-        if (uri.scheme.equals("likejz", ignoreCase = true)) return true
-        return handlerPackage(context, link) == LIKEJZ_PACKAGE
+        val resolved = handlerPackage(context, link)
+        if (resolved != null) return resolved == LIKEJZ_PACKAGE
+        return Uri.parse(link).scheme.equals("likejz", ignoreCase = true)
     }
 
     /** 目标 App 的无障碍服务是否已在系统设置里启用（Like记账 的组件是「Like记账 · 自动记账」） */

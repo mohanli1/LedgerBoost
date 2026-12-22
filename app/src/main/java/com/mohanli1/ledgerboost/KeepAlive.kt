@@ -1,12 +1,10 @@
 package com.mohanli1.ledgerboost
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import moe.shizuku.server.IRemoteProcess
 import moe.shizuku.server.IShizukuService
-import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuBinderWrapper
 import java.util.concurrent.TimeUnit
 
@@ -41,25 +39,12 @@ object KeepAlive {
     // 状态检测
     // ═══════════════════════════════════════════════════════════
 
-    fun isShizukuAlive(): Boolean = try {
-        Shizuku.pingBinder()
-    } catch (_: Throwable) {
-        false
-    }
+    /** Shizuku / MonetSU 通用：binder 已连接即可 */
+    fun isShizukuAlive(): Boolean = Privilege.isAlive()
 
-    fun isShizukuGranted(): Boolean = try {
-        isShizukuAlive() &&
-            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-    } catch (_: Throwable) {
-        false
-    }
+    fun isShizukuGranted(): Boolean = Privilege.isGranted()
 
-    fun requestShizukuPermission(requestCode: Int) {
-        try {
-            if (isShizukuAlive()) Shizuku.requestPermission(requestCode)
-        } catch (_: Throwable) {
-        }
-    }
+    fun requestShizukuPermission(requestCode: Int) = Privilege.requestPermission(requestCode)
 
     fun hasRoot(): Boolean = try {
         val r = runRoot("id -u", 5000)
@@ -102,7 +87,7 @@ object KeepAlive {
     private fun runShizuku(cmd: String): ShellResult {
         if (!isShizukuGranted()) return ShellResult(-1, "Shizuku 未授权")
         return try {
-            val binder = Shizuku.getBinder() ?: return ShellResult(-1, "Shizuku binder 不可用")
+            val binder = Privilege.getBinder() ?: return ShellResult(-1, "Shizuku / MonetSU binder 不可用")
             val service = IShizukuService.Stub.asInterface(ShizukuBinderWrapper(binder))
             val proc = service.newProcess(arrayOf("sh", "-c", cmd), null, null)
             val input = ParcelFileDescriptor.AutoCloseInputStream(proc.getInputStream())
@@ -249,8 +234,8 @@ object KeepAlive {
                 return GuardResult(false, "", "写入守护脚本失败: ${w.out}")
             }
             return try {
-                val binder = Shizuku.getBinder()
-                    ?: return GuardResult(false, "", "Shizuku binder 不可用")
+                val binder = Privilege.getBinder()
+                    ?: return GuardResult(false, "", "Shizuku / MonetSU binder 不可用")
                 val service = IShizukuService.Stub.asInterface(ShizukuBinderWrapper(binder))
                 shizukuGuardProcess = service.newProcess(
                     arrayOf("sh", GUARD_PATH), null, null

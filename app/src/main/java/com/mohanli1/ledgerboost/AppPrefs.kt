@@ -113,21 +113,33 @@ object AppPrefs {
     }
 
     // ── 目标记账 App 包名（空 = 弹系统选择器） ──
-    // 早期版本默认指向蜜蜂记账，升级后自动迁移到 Like记账，避免旧配置残留
+    // 早期版本默认指向蜜蜂记账，升级后自动迁移到 Like记账。
+    // 迁移只做一次：之后用户主动改成蜜蜂记账或其他包名时必须保留，不能被再次重置。
     private val LEGACY_TARGET_PACKAGES = setOf("com.svjiu.beecount", "com.svjiu.BeeCountPlus")
+    private const val KEY_TARGET_MIGRATED = "target_package_migrated_v109"
 
     fun getTargetPackage(context: Context): String {
         val p = prefs(context)
-        val saved = p.getString(KEY_TARGET_PACKAGE, DEFAULT_TARGET_PACKAGE) ?: ""
-        if (saved in LEGACY_TARGET_PACKAGES) {
-            p.edit().putString(KEY_TARGET_PACKAGE, DEFAULT_TARGET_PACKAGE).apply()
-            return DEFAULT_TARGET_PACKAGE
+        if (!p.getBoolean(KEY_TARGET_MIGRATED, false)) {
+            val saved = p.getString(KEY_TARGET_PACKAGE, DEFAULT_TARGET_PACKAGE) ?: ""
+            if (saved in LEGACY_TARGET_PACKAGES) {
+                p.edit()
+                    .putString(KEY_TARGET_PACKAGE, DEFAULT_TARGET_PACKAGE)
+                    .putBoolean(KEY_TARGET_MIGRATED, true)
+                    .apply()
+                return DEFAULT_TARGET_PACKAGE
+            }
+            p.edit().putBoolean(KEY_TARGET_MIGRATED, true).apply()
+            return saved
         }
-        return saved
+        return p.getString(KEY_TARGET_PACKAGE, DEFAULT_TARGET_PACKAGE) ?: ""
     }
 
     fun setTargetPackage(context: Context, pkg: String) {
-        prefs(context).edit().putString(KEY_TARGET_PACKAGE, pkg.trim()).apply()
+        prefs(context).edit()
+            .putString(KEY_TARGET_PACKAGE, pkg.trim())
+            .putBoolean(KEY_TARGET_MIGRATED, true)
+            .apply()
     }
 
     // ── 后台守护（Shizuku / Root） ──

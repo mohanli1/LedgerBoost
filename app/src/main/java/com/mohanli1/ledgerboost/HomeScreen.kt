@@ -88,6 +88,7 @@ fun HomeScreen() {
     var quality by remember { mutableStateOf(AppPrefs.getQuality(ctx)) }
     var deepLink by remember { mutableStateOf(AppPrefs.getDeepLink(ctx)) }
     var targetPkg by remember { mutableStateOf(AppPrefs.getTargetPackage(ctx)) }
+    var appliedTargetPkg by remember { mutableStateOf(AppPrefs.getTargetPackage(ctx)) }
     var launchTrigger by remember { mutableStateOf(AppPrefs.isLaunchTriggerEnabled(ctx)) }
     var hideRecents by remember { mutableStateOf(AppPrefs.isHideRecentsEnabled(ctx)) }
 
@@ -112,6 +113,8 @@ fun HomeScreen() {
     var busy by remember { mutableStateOf("") }
     var shizukuTick by remember { mutableStateOf(0) }
 
+    var managerName by remember { mutableStateOf(Privilege.managerLabel(ctx)) }
+
     val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val primary = MiuixTheme.colorScheme.primary
 
@@ -132,6 +135,7 @@ fun HomeScreen() {
             batteryItem = snapshot.third
             // 前置检查里的 Like记账 状态、Shizuku 状态也实时刷新，避免显示过期结果
             likeJzReady = ActionLauncher.isAccessibilityServiceEnabled(ctx, ActionLauncher.LIKEJZ_PACKAGE)
+            managerName = Privilege.managerLabel(ctx)
             val sz = withContext(Dispatchers.IO) {
                 KeepAlive.isShizukuAlive() to KeepAlive.isShizukuGranted()
             }
@@ -165,9 +169,9 @@ fun HomeScreen() {
                     Toast.makeText(
                         ctx,
                         if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                            "Shizuku 已授权，可开启后台守护"
+                            "${Privilege.managerLabel(ctx)} 已授权，可开启后台守护"
                         } else {
-                            "Shizuku 授权被拒绝"
+                            "${Privilege.managerLabel(ctx)} 授权被拒绝"
                         },
                         Toast.LENGTH_SHORT
                     ).show()
@@ -243,7 +247,7 @@ fun HomeScreen() {
                 LedgerAccessibilityService.addEvent("已启动后台守护（${result.mode}）")
                 Toast.makeText(
                     ctx,
-                    if (result.mode == "root") "Root 守护已启动" else "Shizuku 守护已启动",
+                    if (result.mode == "root") "Root 守护已启动" else "${Privilege.managerLabel(ctx)} 守护已启动",
                     Toast.LENGTH_SHORT
                 ).show()
             } else {
@@ -318,8 +322,8 @@ fun HomeScreen() {
     val linkResolvable = if (actionMode == AppPrefs.ACTION_LINK) {
         ActionLauncher.canOpenLink(ctx, deepLink)
     } else true
-    val targetInstalled: Boolean? = if (actionMode == AppPrefs.ACTION_SHOT && targetPkg.isNotBlank()) {
-        ActionLauncher.isPackageInstalled(ctx, targetPkg)
+    val targetInstalled: Boolean? = if (actionMode == AppPrefs.ACTION_SHOT && appliedTargetPkg.isNotBlank()) {
+        ActionLauncher.isPackageInstalled(ctx, appliedTargetPkg)
     } else null
     val shotBlocked = actionMode == AppPrefs.ACTION_SHOT && !serviceEnabled
     val linkIsLikeJz = actionMode == AppPrefs.ACTION_LINK && ActionLauncher.isLikeJzLink(ctx, deepLink)
@@ -335,10 +339,30 @@ fun HomeScreen() {
             add("Like记账 的「Like记账 · 自动记账」无障碍未开启：AI 一键识屏不会生效。请到 Like记账 → 设置 开启该无障碍并配置 AI 模型。")
         }
         if (actionMode == AppPrefs.ACTION_SHOT && targetInstalled == false) {
-            add("未检测到目标记账 App（$targetPkg）：触发后没有应用能接收截图。")
+            add("未检测到目标记账 App（$appliedTargetPkg）：触发后没有应用能接收截图。")
         }
     }
     val switchingToShortcut = triggerSource != AppPrefs.SOURCE_SHORTCUT
+
+    fun applyTargetPkg() {
+        val pkg = targetPkg.trim()
+        if (pkg.isNotEmpty() &&
+            !Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$").matches(pkg)
+        ) {
+            Toast.makeText(ctx, "包名格式不正确，例如 com.zyydxs.likejz", Toast.LENGTH_LONG).show()
+            return
+        }
+        targetPkg = pkg
+        AppPrefs.setTargetPackage(ctx, pkg)
+        appliedTargetPkg = pkg
+        val msg = when {
+            pkg.isEmpty() -> "已保存：目标包名留空，触发的快捷指令由系统匹配"
+            ActionLauncher.isPackageInstalled(ctx, pkg) -> "已切换目标应用：$pkg"
+            else -> "已保存包名，但未检测到该应用：$pkg"
+        }
+        LedgerAccessibilityService.addEvent(msg)
+        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+    }
 
     fun confirmEnableLaunch() {
         launchTrigger = true
@@ -835,12 +859,12 @@ fun HomeScreen() {
                                                 }
                                             )
                                             SmallButton(
-                                                text = "Shizuku 授权保活",
+                                                text = "$managerName 授权保活",
                                                 onClick = {
                                                     if (!shizukuGranted) {
                                                         Toast.makeText(
                                                             ctx,
-                                                            "请先在「保活」页授权 Shizuku",
+                                                            "请先在「保活」页授权 $managerName",
                                                             Toast.LENGTH_SHORT
                                                         ).show()
                                                         KeepAlive.requestShizukuPermission(REQUEST_SHIZUKU)
@@ -862,7 +886,7 @@ fun HomeScreen() {
                                                                 if (res.first.code == 0) "已授权" else "code=${res.first.code}"
                                                             }
                                                             LedgerAccessibilityService.addEvent(
-                                                                "Shizuku 为 Like记账 授予 WRITE_SECURE_SETTINGS：" +
+                                                                "$managerName 为 Like记账 授予 WRITE_SECURE_SETTINGS：" +
                                                                         if (ok) "成功" else "未生效（$out）"
                                                             )
                                                             Toast.makeText(
@@ -876,7 +900,7 @@ fun HomeScreen() {
                                             )
                                         }
                                         Text(
-                                            "触发后没有悬浮窗时：到「Like记账 权限」里开启悬浮窗 / 显示在其他应用上层、后台弹出界面、自启动；再用「Shizuku 授权保活」给 Like记账 授予安全设置权限，防止它的无障碍被系统冻结。",
+                                            "触发后没有悬浮窗时：到「Like记账 权限」里开启悬浮窗 / 显示在其他应用上层、后台弹出界面、自启动；再用「授权保活」给 Like记账 授予安全设置权限，防止它的无障碍被系统冻结。",
                                             fontSize = 11.sp,
                                             lineHeight = 16.sp,
                                             color = summaryColor,
@@ -1023,25 +1047,34 @@ fun HomeScreen() {
                                         color = summaryColor,
                                         lineHeight = 16.sp
                                     )
-                                } else {
+                                    Spacer(Modifier.height(12.dp))
+                                    HorizontalDivider(
+                                        thickness = 0.5.dp,
+                                        color = MiuixTheme.colorScheme.outline
+                                    )
+                                    Spacer(Modifier.height(12.dp))
                                     Text(
-                                        "目标记账 App 包名",
+                                        "目标应用包名（可选）",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Spacer(Modifier.height(6.dp))
-                                    InputField(
-                                        value = targetPkg,
-                                        onValueChange = {
-                                            targetPkg = it
-                                            AppPrefs.setTargetPackage(ctx, it)
-                                        },
-                                        placeholder = AppPrefs.DEFAULT_TARGET_PACKAGE
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        InputField(
+                                            value = targetPkg,
+                                            onValueChange = { targetPkg = it },
+                                            placeholder = AppPrefs.DEFAULT_TARGET_PACKAGE,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        SmallButton(text = "确定", primary = true, onClick = { applyTargetPkg() })
+                                    }
                                     Spacer(Modifier.height(6.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            "留空 = 每次弹出系统分享面板自己选记账 App。",
+                                            "填了包名就只把这个快捷指令发给该应用，换记账软件时改包名 + 快捷指令地址后点「确定」生效；留空则按地址由系统匹配。",
                                             fontSize = 11.sp,
                                             color = summaryColor,
                                             lineHeight = 16.sp,
@@ -1053,7 +1086,45 @@ fun HomeScreen() {
                                             color = primary,
                                             modifier = Modifier.clickable {
                                                 targetPkg = AppPrefs.DEFAULT_TARGET_PACKAGE
-                                                AppPrefs.setTargetPackage(ctx, targetPkg)
+                                                applyTargetPkg()
+                                            }
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        "目标记账 App 包名",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        InputField(
+                                            value = targetPkg,
+                                            onValueChange = { targetPkg = it },
+                                            placeholder = AppPrefs.DEFAULT_TARGET_PACKAGE,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        SmallButton(text = "确定", primary = true, onClick = { applyTargetPkg() })
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "改完点「确定」才会切换；留空 = 每次弹出系统分享面板自己选记账 App。",
+                                            fontSize = 11.sp,
+                                            color = summaryColor,
+                                            lineHeight = 16.sp,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            "恢复默认",
+                                            fontSize = 12.sp,
+                                            color = primary,
+                                            modifier = Modifier.clickable {
+                                                targetPkg = AppPrefs.DEFAULT_TARGET_PACKAGE
+                                                applyTargetPkg()
                                             }
                                         )
                                     }
@@ -1142,7 +1213,7 @@ fun HomeScreen() {
                                 )
                                 GuideStep(
                                     title = "无障碍总被系统关掉",
-                                    body = "在「保活」页用 Shizuku / Root 开启后台守护；另外把应用加入最近任务锁定、电池设为无限制。"
+                                    body = "在「保活」页用 Shizuku / MonetSU / Root 开启后台守护；另外把应用加入最近任务锁定、电池设为无限制。"
                                 )
                                 GuideStep(
                                     title = "开了「打开应用即触发」，进不去设置了",
@@ -1155,7 +1226,7 @@ fun HomeScreen() {
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "记账增强 v1.1.2 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
+                                    "记账增强 v1.1.3 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 16.sp
@@ -1170,10 +1241,10 @@ fun HomeScreen() {
                     2 -> {
                         Card {
                             Column(Modifier.padding(16.dp)) {
-                                Text("Shizuku 后台保活", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Text("$managerName 后台保活", fontSize = 16.sp, fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "系统清理后台后可能关闭无障碍服务。授权 Shizuku 后可开启后台守护：每 10 秒检查一次并写回无障碍开关，服务被关掉后自动恢复。有 Root 时优先走 Root（独立于 App 进程，开机自启）。",
+                                    "系统清理后台后可能关闭无障碍服务。授权 $managerName 后可开启后台守护：每 10 秒检查一次并写回无障碍开关，服务被关掉后自动恢复。兼容 Shizuku 与 MonetSU，两者授权记录各自独立，用哪个都行。有 Root 时优先走 Root（独立于 App 进程，开机自启）。",
                                     fontSize = 12.sp,
                                     color = summaryColor,
                                     lineHeight = 17.sp
@@ -1181,7 +1252,7 @@ fun HomeScreen() {
                                 Spacer(Modifier.height(10.dp))
 
                                 StatusLine(
-                                    label = "Shizuku",
+                                    label = managerName,
                                     value = when {
                                         shizukuGranted -> "已授权"
                                         shizukuAlive -> "运行中，未授权"
@@ -1228,7 +1299,7 @@ fun HomeScreen() {
 
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
-                                        text = "授权 Shizuku",
+                                        text = "授权 $managerName",
                                         onClick = {
                                             try {
                                                 if (KeepAlive.isShizukuAlive()) {
@@ -1236,9 +1307,10 @@ fun HomeScreen() {
                                                 } else {
                                                     Toast.makeText(
                                                         ctx,
-                                                        "Shizuku 未运行，请先启动 Shizuku",
-                                                        Toast.LENGTH_SHORT
+                                                        Privilege.startHint(ctx),
+                                                        Toast.LENGTH_LONG
                                                     ).show()
+                                                    Privilege.openManager(ctx)
                                                 }
                                             } catch (_: Exception) {
                                             }
@@ -1265,7 +1337,7 @@ fun HomeScreen() {
 
                                 Spacer(Modifier.height(10.dp))
                                 Text(
-                                    "说明：守护脚本位于 /data/local/tmp/ledgerboost_guard.sh，只维护本应用自己的无障碍条目；停止守护会清理脚本与进程。Shizuku 在重启手机后需要重新激活。",
+                                    "说明：守护脚本位于 /data/local/tmp/ledgerboost_guard.sh，只维护本应用自己的无障碍条目；停止守护会清理脚本与进程。Shizuku / MonetSU 在重启手机后需要重新激活。",
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 16.sp
@@ -1557,12 +1629,15 @@ private fun PillButton(
 }
 
 @Composable
-private fun SmallButton(text: String, onClick: () -> Unit) {
+private fun SmallButton(text: String, primary: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .height(34.dp)
             .clip(RoundedCornerShape(50))
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+            .background(
+                if (primary) MiuixTheme.colorScheme.primary
+                else MiuixTheme.colorScheme.surfaceContainerHigh
+            )
             .clickable { onClick() }
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
@@ -1571,7 +1646,7 @@ private fun SmallButton(text: String, onClick: () -> Unit) {
             text = text,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            color = MiuixTheme.colorScheme.primary
+            color = if (primary) Color.White else MiuixTheme.colorScheme.primary
         )
     }
 }
@@ -1711,12 +1786,13 @@ private fun SegmentedTabs(
 private fun InputField(
     value: String,
     onValueChange: (String) -> Unit,
-    placeholder: String
+    placeholder: String,
+    modifier: Modifier = Modifier
 ) {
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(
                 MiuixTheme.colorScheme.surfaceContainerHigh,

@@ -11,6 +11,8 @@
     <!-- 需要查询目标记账应用是否存在（Android 11+ 包可见性） -->
     <queries>
         <package android:name="com.zyydxs.likejz" />
+        <package android:name="com.monetcarlos.monetsu" />
+        <package android:name="moe.shizuku.privileged.api" />
         <intent>
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="image/jpeg" />

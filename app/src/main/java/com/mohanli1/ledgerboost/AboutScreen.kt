@@ -250,8 +250,8 @@ fun AboutTab(
                     onClick = { openUrl("https://github.com/miuix-kotlin-multiplatform/miuix") }
                 )
                 CreditRow(
-                    title = "Shizuku",
-                    body = "RikkaApps（Apache-2.0）\n可选的后台保活授权框架",
+                    title = "Shizuku / MonetSU",
+                    body = "RikkaApps / monetcarlos2026（Apache-2.0）\n可选的后台保活授权框架，同时兼容 MonetSU",
                     onClick = { openUrl("https://github.com/RikkaApps/Shizuku") }
                 )
                 CreditRow(
