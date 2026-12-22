@@ -43,7 +43,7 @@
 仓库根目录附有公钥证书 [`quickgesture-cert.pem`](quickgesture-cert.pem)（**不含私钥**）：
 
 ```bash
-apksigner verify --print-certs LedgerBoost-v1.0.5-release.apk
+apksigner verify --print-certs LedgerBoost-v1.0.6-release.apk
 # 期望的证书 SHA-256：
 # a511d458487825b9daa9185720ce8a9478fb2ec6dace61519e0f0aeb6ce2b23d
 ```

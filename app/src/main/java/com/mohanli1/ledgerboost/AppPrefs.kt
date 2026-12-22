@@ -35,6 +35,7 @@ object AppPrefs {
     private const val KEY_GUARD_MODE = "guard_mode"
     private const val KEY_ONBOARDED = "onboarded"
     private const val KEY_HIDE_RECENTS = "hide_recents"
+    private const val KEY_NOTICE_SHOWN = "first_run_notice_shown"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -155,5 +156,13 @@ object AppPrefs {
 
     fun setHideRecentsEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_HIDE_RECENTS, enabled).apply()
+    }
+
+    // ── 首次打开必读弹窗是否已确认 ──
+    fun isNoticeShown(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_NOTICE_SHOWN, false)
+
+    fun setNoticeShown(context: Context, shown: Boolean) {
+        prefs(context).edit().putBoolean(KEY_NOTICE_SHOWN, shown).apply()
     }
 }

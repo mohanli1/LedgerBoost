@@ -63,6 +63,7 @@ private val ObGray = Color(0xFF8E8E93)
 fun AppRoot() {
     val ctx = LocalContext.current
     var onboarded by remember { mutableStateOf(AppPrefs.isOnboarded(ctx)) }
+    var showNotice by remember { mutableStateOf(!AppPrefs.isNoticeShown(ctx)) }
     if (onboarded) {
         HomeScreen()
     } else {
@@ -70,6 +71,14 @@ fun AppRoot() {
             onDone = {
                 AppPrefs.setOnboarded(ctx, true)
                 onboarded = true
+            }
+        )
+    }
+    if (showNotice) {
+        FirstRunNoticeDialog(
+            onConfirm = {
+                AppPrefs.setNoticeShown(ctx, true)
+                showNotice = false
             }
         )
     }
