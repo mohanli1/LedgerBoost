@@ -38,15 +38,16 @@
 
 - 安装包见 [Releases](https://github.com/mohanli1/LedgerBoost/releases)，下载 `LedgerBoost-vX.Y.Z-release.apk`。
 - 最低 Android 8.0（API 26），目标 API 34。
+- **关于签名**：v1.0.8 起记账增强改用独立签名（不再与「快捷手势+」共用）。从旧版本升级需先卸载旧版再安装，原有配置会清空；v1.0.8 起同签名可直接覆盖升级。
 
 ### 校验签名
 
-仓库根目录附有公钥证书 [`quickgesture-cert.pem`](quickgesture-cert.pem)（**不含私钥**）：
+仓库根目录附有公钥证书 [`ledgerboost-cert.pem`](ledgerboost-cert.pem)（**不含私钥**）。记账增强使用独立签名，与同作者的「快捷手势+」签名不同：
 
 ```bash
-apksigner verify --print-certs LedgerBoost-v1.0.7-release.apk
+apksigner verify --print-certs LedgerBoost-v1.0.8-release.apk
 # 期望的证书 SHA-256：
-# a511d458487825b9daa9185720ce8a9478fb2ec6dace61519e0f0aeb6ce2b23d
+# c610ccf9b7c57dd7d4068cb5afbbe5a9d48d42ce9865aaf3a7eece31fa30961c
 ```
 
 ## 使用步骤
@@ -75,9 +76,9 @@ apksigner verify --print-certs LedgerBoost-v1.0.7-release.apk
 签名信息放在仓库外的 `keystore.properties`（不提交）：
 
 ```properties
-storeFile=quickgesture.jks
+storeFile=ledgerboost.jks
 storePassword=***
-keyAlias=quickgesture
+keyAlias=ledgerboost
 keyPassword=***
 ```
 
