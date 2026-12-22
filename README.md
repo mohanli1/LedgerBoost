@@ -30,13 +30,15 @@
 - **可选后台保活**：支持 Shizuku / Root 守护脚本（每 10 秒检查并写回无障碍开关），重启后可恢复。
 - **隐藏后台多任务卡片**：可选从最近任务列表隐藏本应用，避免误划掉卡片导致无障碍被关闭；回设置请长按图标 →「设置」。
 - **诊断日志**：记录最近 20 条触发链路，支持复制，自动清理 7 天前日志。
-- **关于页**：开源仓库、MIT 协议、致谢与检查更新（访问 GitHub Releases 比较版本号）。
+- **检查更新**：打开 App 自动检查一次，发现新版本弹窗提示（不自动更新）；也可在「关于」页手动检查。检查优先走 Gitee（国内直连），失败回退 GitHub，支持用浏览器打开发布页或 App 内下载并调起系统安装器。
+- **关于页**：开源仓库（GitHub / Gitee 镜像）、MIT 协议、致谢与检查更新。
 - **底部标签栏**：权限 / 触发 / 保活 / 关于移到屏幕下方，单手更好点。
-- **纯本地**：配置与日志只保存在本机；除「检查更新」外不联网，不上传任何数据。
+- **纯本地**：配置与日志只保存在本机；除「检查更新 / 下载安装包」外不联网，不上传任何数据。
 
 ## 下载安装
 
-- 安装包见 [Releases](https://github.com/mohanli1/LedgerBoost/releases)，下载 `LedgerBoost-vX.Y.Z-release.apk`。
+- 安装包见 [GitHub Releases](https://github.com/mohanli1/LedgerBoost/releases) 或 [Gitee Releases](https://gitee.com/mohanli1/LedgerBoost/releases)，下载 `LedgerBoost-vX.Y.Z-release.apk`。
+- 国内镜像仓库：[gitee.com/mohanli1/LedgerBoost](https://gitee.com/mohanli1/LedgerBoost)。
 - 最低 Android 8.0（API 26），目标 API 34。
 - **v1.0.9**：旧版遗留的蜜蜂记账包名配置会自动迁移到 Like记账；`likejz://` 快捷指令显式打开 Like记账，不再被其他应用抢走；2 秒内重复触发自动去重。
 - **关于签名**：v1.0.8 起记账增强改用独立签名（不再与「快捷手势+」共用）。从旧版本升级需先卸载旧版再安装，原有配置会清空；v1.0.8 起同签名可直接覆盖升级。

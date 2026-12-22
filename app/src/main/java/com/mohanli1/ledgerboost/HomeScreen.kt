@@ -523,7 +523,7 @@ fun HomeScreen() {
                         Card {
                             Column(Modifier.padding(16.dp)) {
                                 Text(
-                                    "本应用只使用系统截屏接口，不读取屏幕文字；除「检查更新」访问 GitHub 获取版本号外不联网，配置与日志仅保存在本机。",
+                                    "本应用只使用系统截屏接口，不读取屏幕文字；除「检查更新」访问 Gitee / GitHub 获取版本号、下载安装包外不联网，配置与日志仅保存在本机。",
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 17.sp
@@ -1226,7 +1226,7 @@ fun HomeScreen() {
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "记账增强 v1.1.3 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
+                                    "记账增强 v1.2.0 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 16.sp

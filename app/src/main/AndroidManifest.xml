@@ -5,8 +5,10 @@
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 仅用于「关于」页检查更新（访问 GitHub Releases），不上传任何数据 -->
+    <!-- 仅用于检查更新 / 下载安装包（访问 Gitee / GitHub Releases），不上传任何数据 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- App 内下载更新后调起系统安装器 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- 需要查询目标记账应用是否存在（Android 11+ 包可见性） -->
     <queries>

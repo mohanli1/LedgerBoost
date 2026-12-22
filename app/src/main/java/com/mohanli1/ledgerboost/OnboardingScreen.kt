@@ -64,6 +64,18 @@ fun AppRoot() {
     val ctx = LocalContext.current
     var onboarded by remember { mutableStateOf(AppPrefs.isOnboarded(ctx)) }
     var showNotice by remember { mutableStateOf(!AppPrefs.isNoticeShown(ctx)) }
+    var launchUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+
+    // 打开 App 自动检查更新：有新版本只弹窗提示，不自动下载
+    LaunchedEffect(onboarded, showNotice) {
+        if (onboarded && !showNotice && !UpdateAutoCheck.checkedThisProcess) {
+            UpdateAutoCheck.checkedThisProcess = true
+            delay(600)
+            val result = withContext(Dispatchers.IO) { UpdateChecker.check(ctx) }
+            if (result is UpdateResult.Newer) launchUpdate = result.info
+        }
+    }
+
     if (onboarded) {
         HomeScreen()
     } else {
@@ -80,6 +92,14 @@ fun AppRoot() {
                 AppPrefs.setNoticeShown(ctx, true)
                 showNotice = false
             }
+        )
+    }
+    val pending = launchUpdate
+    if (pending != null) {
+        UpdateDialog(
+            info = pending,
+            currentVersion = UpdateChecker.currentVersion(ctx),
+            onDismiss = { launchUpdate = null }
         )
     }
 }
