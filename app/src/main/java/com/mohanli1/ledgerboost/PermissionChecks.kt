@@ -29,11 +29,19 @@ object PermissionChecks {
         }
     }
 
+    /** vivo / iQOO（OriginOS）除了后台弹出界面，还有单独的「关联启动」开关 */
+    val isVivo: Boolean by lazy {
+        val m = (Build.MANUFACTURER ?: "").lowercase()
+        val b = (Build.BRAND ?: "").lowercase()
+        m.contains("vivo") || m.contains("iqoo") || b.contains("vivo") || b.contains("iqoo")
+    }
+
     /**
      * 后台弹出界面：未允许时，服务里 startActivity 拉起目标记账 App 不会抛异常，
-     * 但请求会被系统静默拦截。
+     * 但请求会被系统静默拦截。vivo 无法查询，只能提醒用户手动检查。
      */
     fun backgroundPopup(ctx: Context): Item {
+        if (isVivo) return Item(Level.WARN, "需手动允许（后台弹出界面 + 关联启动）")
         if (!isMiui) return Item(Level.NA, "非小米系统 · 不适用")
         return try {
             val aom = ctx.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager

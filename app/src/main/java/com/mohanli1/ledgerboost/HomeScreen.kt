@@ -441,8 +441,17 @@ fun HomeScreen() {
                                     label = "后台弹出界面",
                                     text = popupItem.text,
                                     level = popupItem.level,
-                                    usage = "后台拉起记账 App 需要，小米 / Redmi 必须允许。"
+                                    usage = "后台拉起记账 App 需要。小米 / Redmi 必须允许「后台弹出界面」；vivo / iQOO 还需允许「关联启动」。"
                                 ) { openAppDetails(ctx) }
+                                if (PermissionChecks.isVivo) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "vivo / iQOO：设置 → 应用与权限 → 权限管理 → 记账增强 → 允许「后台弹出界面」「关联启动」；再到 i 管家 → 应用管理 → 自启动 中允许。",
+                                        fontSize = 11.sp,
+                                        color = summaryColor,
+                                        lineHeight = 16.sp
+                                    )
+                                }
                                 PermRow(
                                     label = "电池优化",
                                     text = batteryItem.text,
@@ -1040,7 +1049,7 @@ fun HomeScreen() {
                                 Spacer(Modifier.height(4.dp))
                                 GuideStep(
                                     title = "触发了但没跳转",
-                                    body = "看「关于」页的日志是否有「已发出启动请求」和 4 秒后的确认结果；再到「权限」页允许「后台弹出界面」、勿扰权限，电池设为无限制并允许自启动。"
+                                    body = "看「关于」页的日志：是否「已发出启动请求」、是否出现「备用启动」或 6 秒后的确认结果。到「权限」页允许「后台弹出界面」，vivo / iQOO 还要允许「关联启动」，电池设为无限制并允许自启动。若仍被厂商拦截，可在「保活」页用 Shizuku / Root 开启后台守护，日志里的备用启动会走 shell 拉起。"
                                 )
                                 GuideStep(
                                     title = "轻敲没有触发",
@@ -1061,7 +1070,7 @@ fun HomeScreen() {
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "记账增强 v1.0.9 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
+                                    "记账增强 v1.1.0 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 16.sp

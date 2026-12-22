@@ -129,6 +129,12 @@ class LedgerAccessibilityService : AccessibilityService() {
             return true
         }
 
+        /** 从 Activity 直接发出深链启动请求后，交给服务做跳转确认与兜底 */
+        fun verifyExternalLaunch(link: String, expectedPkg: String?) {
+            val svc = instance ?: return
+            svc.mainHandler.post { svc.scheduleDeepLinkVerify(link, expectedPkg) }
+        }
+
         private fun actionName(action: String): String =
             if (action == AppPrefs.ACTION_LINK) "快捷指令" else "截屏分享"
     }
@@ -403,7 +409,79 @@ class LedgerAccessibilityService : AccessibilityService() {
             "已发出启动请求: $link" +
                     if (expected != null) " → $expected" else "（未解析到目标应用）"
         )
-        scheduleLaunchVerify(link, expected)
+        scheduleDeepLinkVerify(link, expected)
+    }
+
+    /**
+     * 深链跳转确认 + 兜底：
+     *  1.5s 目标没到前台 → 若启用了 Shizuku / Root，用 shell 的 am start 再拉一次
+     *  4.0s 还没到前台 → 改为打开目标 App 主界面（至少让用户看到反应）
+     *  6.0s 输出最终确认结果
+     */
+    private var linkVerifySeq = 0
+
+    private fun scheduleDeepLinkVerify(link: String, expectedPkg: String?) {
+        val target = expectedPkg?.trim().orEmpty()
+        if (target.isEmpty()) return
+        val seq = ++linkVerifySeq
+
+        mainHandler.postDelayed({
+            if (seq != linkVerifySeq) return@postDelayed
+            if (lastForegroundPkg == target) return@postDelayed
+            worker.execute {
+                if (!KeepAlive.hasShellAccess()) {
+                    mainHandler.post {
+                        if (seq == linkVerifySeq) addEvent("目标未到前台，且未开启 Shizuku / Root，无法备用启动")
+                    }
+                    return@execute
+                }
+                mainHandler.post {
+                    if (seq == linkVerifySeq) addEvent("目标未到前台，改用 Shizuku / Root 备用启动…")
+                }
+                val r = KeepAlive.openUriAsShell(target, link)
+                val firstLine = r.out.lineSequence()
+                    .map { it.trim() }
+                    .firstOrNull { it.isNotEmpty() }
+                    .orEmpty()
+                mainHandler.post {
+                    if (seq == linkVerifySeq) {
+                        addEvent("备用启动结果: code=${r.code} ${firstLine.take(80)}".trim())
+                    }
+                }
+            }
+        }, 1500L)
+
+        mainHandler.postDelayed({
+            if (seq != linkVerifySeq) return@postDelayed
+            if (lastForegroundPkg == target) return@postDelayed
+            val main = try {
+                packageManager.getLaunchIntentForPackage(target)
+            } catch (_: Exception) {
+                null
+            }
+            if (main != null) {
+                try {
+                    main.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(main)
+                    addEvent("快捷指令入口未生效，已改为打开 $target 主界面")
+                } catch (e: Exception) {
+                    addEvent("打开 $target 主界面失败: ${e.javaClass.simpleName} ${e.message ?: ""}".trim())
+                }
+            }
+        }, 4000L)
+
+        mainHandler.postDelayed({
+            if (seq != linkVerifySeq) return@postDelayed
+            val current = lastForegroundPkg
+            if (current == target) {
+                addEvent("跳转已确认：目标界面出现($target)")
+            } else {
+                addEvent(
+                    "未检测到目标界面($target)，当前前台=${current.ifEmpty { "未知" }}：" +
+                            "请允许「后台弹出界面 / 关联启动」权限，或确认目标 App 支持该入口（$link）"
+                )
+            }
+        }, 6000L)
     }
 
     // ═══════════════════════════════════════════════════════════

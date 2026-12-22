@@ -133,6 +133,25 @@ object KeepAlive {
         }
     }
 
+    /** 是否具备以 shell 身份执行命令的能力（Shizuku 或 Root） */
+    fun hasShellAccess(): Boolean = isShizukuGranted() || hasRoot()
+
+    /**
+     * 以 shell 身份用 am start 打开 deep link。
+     * 部分厂商（vivo / OPPO 等）会静默拦截 App 自己 startActivity 拉起别的应用，
+     * 但 shell 身份不受「后台弹出界面 / 关联启动」限制。
+     */
+    fun openUriAsShell(pkg: String, uri: String): ShellResult {
+        val safeUri = uri.replace("'", "'\\''")
+        val safePkg = pkg.replace(Regex("[^A-Za-z0-9._]"), "")
+        val cmd = buildString {
+            append("am start -a android.intent.action.VIEW")
+            append(" -d '").append(safeUri).append("'")
+            if (safePkg.isNotEmpty()) append(" -p ").append(safePkg)
+        }
+        return exec(cmd)
+    }
+
     /** 优先 root，其次 shizuku */
     private fun exec(cmd: String): ShellResult {
         return when {
