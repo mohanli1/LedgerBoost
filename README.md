@@ -38,6 +38,7 @@
 
 - 安装包见 [Releases](https://github.com/mohanli1/LedgerBoost/releases)，下载 `LedgerBoost-vX.Y.Z-release.apk`。
 - 最低 Android 8.0（API 26），目标 API 34。
+- **v1.0.9**：旧版遗留的蜜蜂记账包名配置会自动迁移到 Like记账；`likejz://` 快捷指令显式打开 Like记账，不再被其他应用抢走；2 秒内重复触发自动去重。
 - **关于签名**：v1.0.8 起记账增强改用独立签名（不再与「快捷手势+」共用）。从旧版本升级需先卸载旧版再安装，原有配置会清空；v1.0.8 起同签名可直接覆盖升级。
 
 ### 校验签名
@@ -45,7 +46,7 @@
 仓库根目录附有公钥证书 [`ledgerboost-cert.pem`](ledgerboost-cert.pem)（**不含私钥**）。记账增强使用独立签名，与同作者的「快捷手势+」签名不同：
 
 ```bash
-apksigner verify --print-certs LedgerBoost-v1.0.8-release.apk
+apksigner verify --print-certs LedgerBoost-v1.0.9-release.apk
 # 期望的证书 SHA-256：
 # c610ccf9b7c57dd7d4068cb5afbbe5a9d48d42ce9865aaf3a7eece31fa30961c
 ```

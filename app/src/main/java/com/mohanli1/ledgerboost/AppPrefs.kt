@@ -113,8 +113,18 @@ object AppPrefs {
     }
 
     // ── 目标记账 App 包名（空 = 弹系统选择器） ──
-    fun getTargetPackage(context: Context): String =
-        prefs(context).getString(KEY_TARGET_PACKAGE, DEFAULT_TARGET_PACKAGE) ?: ""
+    // 早期版本默认指向蜜蜂记账，升级后自动迁移到 Like记账，避免旧配置残留
+    private val LEGACY_TARGET_PACKAGES = setOf("com.svjiu.beecount", "com.svjiu.BeeCountPlus")
+
+    fun getTargetPackage(context: Context): String {
+        val p = prefs(context)
+        val saved = p.getString(KEY_TARGET_PACKAGE, DEFAULT_TARGET_PACKAGE) ?: ""
+        if (saved in LEGACY_TARGET_PACKAGES) {
+            p.edit().putString(KEY_TARGET_PACKAGE, DEFAULT_TARGET_PACKAGE).apply()
+            return DEFAULT_TARGET_PACKAGE
+        }
+        return saved
+    }
 
     fun setTargetPackage(context: Context, pkg: String) {
         prefs(context).edit().putString(KEY_TARGET_PACKAGE, pkg.trim()).apply()

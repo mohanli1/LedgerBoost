@@ -2,6 +2,7 @@ package com.mohanli1.ledgerboost
 
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.widget.Toast
 
 /**
@@ -10,6 +11,10 @@ import android.widget.Toast
  *  - MainActivity（「打开应用即触发」开启时，AI 键绑定「打开记账增强」直接启动）
  */
 object TriggerRouter {
+
+    /** 同一入口在极短时间内被系统重复派发时只执行一次（AI 键 / 系统启动钩子常见） */
+    private const val DEDUPE_MS = 2000L
+    @Volatile private var lastExecuteAt = 0L
 
     /**
      * 按当前设置（或强制动作）执行一次触发。
@@ -23,6 +28,13 @@ object TriggerRouter {
         sourceLabel: String = "快捷方式"
     ): Boolean {
         EventLog.init(context.applicationContext)
+
+        // 去重：2 秒内重复拉起视为同一次触发（系统/AI 键重复派发）
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastExecuteAt < DEDUPE_MS) {
+            return true
+        }
+        lastExecuteAt = now
 
         val action = when (override) {
             TriggerActivity.ACTION_SHOT -> AppPrefs.ACTION_SHOT

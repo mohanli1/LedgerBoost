@@ -1061,7 +1061,7 @@ fun HomeScreen() {
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "记账增强 v1.0.8 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
+                                    "记账增强 v1.0.9 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 16.sp

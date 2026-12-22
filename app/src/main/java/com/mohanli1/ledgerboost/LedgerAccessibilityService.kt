@@ -398,8 +398,12 @@ class LedgerAccessibilityService : AccessibilityService() {
             toast("快捷指令跳转失败：$err")
             return
         }
-        addEvent("已发出启动请求: $link")
-        scheduleLaunchVerify(link)
+        val expected = ActionLauncher.handlerPackage(this, link)
+        addEvent(
+            "已发出启动请求: $link" +
+                    if (expected != null) " → $expected" else "（未解析到目标应用）"
+        )
+        scheduleLaunchVerify(link, expected)
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -536,7 +540,7 @@ class LedgerAccessibilityService : AccessibilityService() {
             if (target.isNotEmpty()) {
                 startActivity(send)
                 addEvent("已发送给 $target: ${file.name}（${file.length() / 1024} KB）")
-                scheduleLaunchVerify(file.name)
+                scheduleLaunchVerify(file.name, target)
             } else {
                 val chooser = Intent.createChooser(send, "选择记账应用").apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -556,8 +560,8 @@ class LedgerAccessibilityService : AccessibilityService() {
     // 跳转确认：4 秒后检查目标包是否到了前台
     // ═══════════════════════════════════════════════════════════
 
-    private fun scheduleLaunchVerify(desc: String) {
-        val target = AppPrefs.getTargetPackage(this).trim()
+    private fun scheduleLaunchVerify(desc: String, expectedPkg: String?) {
+        val target = expectedPkg?.trim().orEmpty()
         if (target.isEmpty()) return
         val token = launchToken
         mainHandler.postDelayed({
