@@ -472,7 +472,7 @@ private fun StepAction(
                     selected = actionMode == AppPrefs.ACTION_LINK,
                     title = "快捷指令",
                     tag = "推荐",
-                    desc = "直接打开 Like记账 的自动记账页面（likejz://ai-scan），不截屏、不需要无障碍，应用被系统清理也能跳转。",
+                    desc = "直接打开支持的记账软件自动记账页（默认 Like记账，likejz://ai-scan），不截屏、不需要无障碍。",
                     onClick = { onAction(AppPrefs.ACTION_LINK) }
                 )
                 Spacer(Modifier.height(10.dp))
@@ -480,7 +480,7 @@ private fun StepAction(
                     selected = actionMode == AppPrefs.ACTION_SHOT,
                     title = "分享截图",
                     tag = null,
-                    desc = "截取当前屏幕并分享给 Like记账，由它识别账单内容。需要开启无障碍服务，支付 / 密码页面有系统保护无法截取。",
+                    desc = "截取当前屏幕并分享给支持的记账软件（默认 Like记账），由它识别账单内容。需要开启无障碍服务，支付 / 密码页面有系统保护无法截取。",
                     onClick = { onAction(AppPrefs.ACTION_SHOT) }
                 )
             }
@@ -499,7 +499,7 @@ private fun StepAction(
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "默认 likejz://ai-scan 是 Like记账 的自动记账快捷指令。",
+                            "默认 likejz://ai-scan 是 Like记账 的自动记账快捷指令，换其他记账软件时改成它的地址。",
                             fontSize = 11.sp,
                             color = summaryColor,
                             lineHeight = 16.sp,
@@ -515,8 +515,8 @@ private fun StepAction(
                     Spacer(Modifier.height(8.dp))
                     InlineCheck(
                         ok = linkResolvable,
-                        okText = "检测到 Like记账 可以处理该快捷指令",
-                        badText = "未找到能处理该快捷指令的应用，请确认 Like记账 已安装"
+                        okText = "检测到记账软件可以处理该快捷指令",
+                        badText = "未找到能处理该快捷指令的应用，请确认已安装支持的记账软件（默认 Like记账）"
                     )
                 } else {
                     Text("目标记账 App 包名", fontSize = 15.sp, fontWeight = FontWeight.Medium)
@@ -529,7 +529,7 @@ private fun StepAction(
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "默认 com.zyydxs.likejz 是 Like记账；留空则每次弹出系统分享面板。",
+                            "默认 com.zyydxs.likejz 对应 Like记账，可改成其他支持的记账软件包名；留空则每次弹出系统分享面板。",
                             fontSize = 11.sp,
                             color = summaryColor,
                             lineHeight = 16.sp,
@@ -545,8 +545,8 @@ private fun StepAction(
                     Spacer(Modifier.height(8.dp))
                     InlineCheck(
                         ok = targetPkg.isBlank() || targetInstalled == true,
-                        okText = if (targetPkg.isBlank()) "未填写包名：触发时弹出系统分享面板" else "检测到 Like记账 已安装",
-                        badText = "未检测到 $targetPkg，请确认已安装 Like记账"
+                        okText = if (targetPkg.isBlank()) "未填写包名：触发时弹出系统分享面板" else "检测到目标记账软件已安装",
+                        badText = "未检测到 $targetPkg，请确认已安装该记账软件"
                     )
                 }
             }
@@ -601,7 +601,7 @@ private fun StepPermissions(
                 )
                 ObPermRow(
                     label = "后台弹出界面",
-                    desc = "后台拉起 Like记账 需要，小米 / Redmi 必须允许",
+                    desc = "后台拉起记账软件需要，小米 / Redmi 必须允许",
                     text = popupItem.text,
                     color = levelColor(popupItem.level, true),
                     onClick = onPopup
@@ -753,7 +753,7 @@ private fun StepFinish(
                     if (actionMode == AppPrefs.ACTION_LINK && !linkResolvable) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "注意：未找到能处理该快捷指令的应用，请确认 Like记账 已安装。",
+                            "注意：未找到能处理该快捷指令的应用，请确认已安装支持的记账软件（默认 Like记账）。",
                             fontSize = 12.sp,
                             lineHeight = 18.sp,
                             color = ObErr
@@ -762,7 +762,7 @@ private fun StepFinish(
                     if (actionMode == AppPrefs.ACTION_SHOT && targetInstalled == false) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "注意：未检测到目标记账 App，请确认 Like记账 已安装。",
+                            "注意：未检测到目标记账软件，请确认已安装（默认 Like记账）。",
                             fontSize = 12.sp,
                             lineHeight = 18.sp,
                             color = ObErr

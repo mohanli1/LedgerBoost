@@ -131,7 +131,7 @@ fun FirstRunNoticeDialog(onConfirm: () -> Unit) {
                 )
                 NoticeFeature(
                     title = "快捷指令动作",
-                    body = "直接打开 Like记账 的自动记账页（likejz://ai-scan），不截屏、不需无障碍。"
+                    body = "直接打开支持的记账软件自动记账页（默认 Like记账，likejz://ai-scan），不截屏、不需无障碍。"
                 )
                 NoticeFeature(
                     title = "分享截图动作",

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -317,7 +318,7 @@ fun HomeScreen() {
             add("无障碍服务未开启，分享截图会失败；请先到「权限」页开启，或把动作改为「快捷指令」。")
         }
         if (actionMode == AppPrefs.ACTION_LINK && !linkResolvable) {
-            add("未找到能处理该快捷指令的 App：请确认 Like记账 已安装，或在本页修改快捷指令地址。")
+            add("未找到能处理该快捷指令的 App：请确认支持的记账软件（默认 Like记账）已安装，或在本页修改快捷指令地址。")
         }
         if (actionMode == AppPrefs.ACTION_SHOT && targetInstalled == false) {
             add("未检测到目标记账 App（$targetPkg）：触发后没有应用能接收截图。")
@@ -351,21 +352,13 @@ fun HomeScreen() {
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            SegmentedTabs(
-                tabs = listOf("权限", "触发", "保活", "关于"),
-                selected = tab,
-                onSelect = { tab = it },
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 6.dp, bottom = 10.dp)
-            )
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(top = 2.dp, bottom = 28.dp),
+                    .padding(top = 2.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 when (tab) {
@@ -859,23 +852,23 @@ fun HomeScreen() {
                                         LaunchStep(
                                             index = 1,
                                             title = "确认快捷指令地址",
-                                            body = "默认 likejz://ai-scan 是 Like记账 的自动记账快捷指令；换用其他记账 App 时改成它提供的地址。"
+                                            body = "默认 likejz://ai-scan 是 Like记账 的自动记账快捷指令；换用其他支持的记账软件时改成它提供的地址。"
                                         )
                                         LaunchStep(
                                             index = 2,
-                                            title = "确认手机里装了 Like记账",
+                                            title = "确认装了支持的记账软件",
                                             body = "下方显示「可处理快捷指令」才算打通；没装或地址写错时触发会没有反应。"
                                         )
                                         LaunchStep(
                                             index = 3,
                                             title = "点顶部「测试一次」",
-                                            body = "能直接跳到 Like记账 的自动记账页就说明配好了。整个动作不截屏，也不需要无障碍。"
+                                            body = "能直接跳到记账软件（默认 Like记账）的自动记账页就说明配好了。整个动作不截屏，也不需要无障碍。"
                                         )
                                     } else {
                                         LaunchStep(
                                             index = 1,
                                             title = "填好目标记账 App",
-                                            body = "默认 com.zyydxs.likejz 是 Like记账；留空则每次弹出系统分享面板，自己选 App。"
+                                            body = "默认 com.zyydxs.likejz 对应 Like记账；换用其他支持的记账软件时改成它的包名，留空则每次弹出系统分享面板。"
                                         )
                                         LaunchStep(
                                             index = 2,
@@ -931,7 +924,7 @@ fun HomeScreen() {
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        "默认 likejz://ai-scan 是 Like记账 的自动记账快捷指令。其他记账 App 的地址各不相同，需查看该 App 的快捷指令/开发者说明。",
+                                        "支持任意记账软件的快捷指令：默认 likejz://ai-scan 对应 Like记账，其他软件的地址各不相同，需查看其快捷指令 / 开发者说明。",
                                         fontSize = 11.sp,
                                         color = summaryColor,
                                         lineHeight = 16.sp
@@ -972,7 +965,7 @@ fun HomeScreen() {
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        "默认 com.zyydxs.likejz 是 Like记账；目标 App 需要支持从外部接收图片分享（截图记账）。",
+                                        "默认 com.zyydxs.likejz 对应 Like记账；目标记账软件需支持从外部接收图片分享（截图记账）。",
                                         fontSize = 11.sp,
                                         color = summaryColor,
                                         lineHeight = 16.sp
@@ -1068,7 +1061,7 @@ fun HomeScreen() {
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "记账增强 v1.0.6 · 包名 com.mohanli1.ledgerboost · 所有数据仅保存在本机，不申请网络权限。",
+                                    "记账增强 v1.0.7 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 16.sp
@@ -1269,6 +1262,17 @@ fun HomeScreen() {
                     }
                 }
             }
+
+            // 底部标签栏：放在屏幕下方，单手更好点
+            SegmentedTabs(
+                tabs = listOf("权限", "触发", "保活", "关于"),
+                selected = tab,
+                onSelect = { tab = it },
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp)
+                    .padding(top = 10.dp, bottom = 14.dp)
+            )
         }
     }
 
@@ -1574,7 +1578,7 @@ private fun SegmentedTabs(
                         if (active) MiuixTheme.colorScheme.primary else Color.Transparent
                     )
                     .clickable { onSelect(index) }
-                    .padding(vertical = 8.dp),
+                    .height(46.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

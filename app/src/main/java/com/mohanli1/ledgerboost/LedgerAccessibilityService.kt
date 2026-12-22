@@ -38,7 +38,7 @@ import kotlin.math.roundToInt
  *   B. 分享截图：takeScreenshot() → 压缩 JPEG → ACTION_SEND 定向发给记账 App
  *
  * 只使用系统截屏接口，不读取窗口文本内容（canRetrieveWindowContent=false），
- * 不申请网络权限；同时记录音量键与系统界面窗口，用来区分「手动静音」的误触。
+ * 除检查更新外不联网；同时记录音量键与系统界面窗口，用来区分「手动静音」的误触。
  */
 class LedgerAccessibilityService : AccessibilityService() {
 
