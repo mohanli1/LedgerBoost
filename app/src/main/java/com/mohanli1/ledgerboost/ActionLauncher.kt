@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
  */
 object ActionLauncher {
 
+    const val LIKEJZ_PACKAGE = "com.zyydxs.likejz"
+
     /**
      * 构造打开 deep link 的 Intent。
      * likejz:// 是 Like记账 的快捷指令协议，若本机装了 Like记账 就显式指定包名，
@@ -60,6 +62,53 @@ object ActionLauncher {
         val link = raw.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK }
         return try {
             buildViewIntent(context, link).resolveActivity(context.packageManager) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** 快捷指令是否指向 Like记账（它的「AI 一键识屏」依赖自身无障碍服务弹悬浮窗） */
+    fun isLikeJzLink(context: Context, raw: String): Boolean {
+        val link = raw.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK }
+        val uri = Uri.parse(link)
+        if (uri.scheme.equals("likejz", ignoreCase = true)) return true
+        return handlerPackage(context, link) == LIKEJZ_PACKAGE
+    }
+
+    /** 目标 App 的无障碍服务是否已在系统设置里启用（Like记账 的组件是「Like记账 · 自动记账」） */
+    fun isAccessibilityServiceEnabled(context: Context, pkg: String): Boolean {
+        if (pkg.isBlank()) return false
+        try {
+            val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE)
+                    as? android.view.accessibility.AccessibilityManager
+            val list = am?.getEnabledAccessibilityServiceList(
+                android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK
+            )
+            if (list != null && list.any {
+                    it.resolveInfo?.serviceInfo?.packageName == pkg
+                }
+            ) return true
+        } catch (_: Exception) {
+        }
+        try {
+            val raw = android.provider.Settings.Secure.getString(
+                context.contentResolver,
+                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+            return raw.split(':').any { it.startsWith("$pkg/") }
+        } catch (_: Exception) {
+        }
+        return false
+    }
+
+    /** 打开目标 App 的主界面（例如被拉起后没有响应时，引导用户去 App 内检查设置） */
+    fun openMainApp(context: Context, pkg: String): Boolean {
+        if (pkg.isBlank()) return false
+        return try {
+            val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
         } catch (_: Exception) {
             false
         }

@@ -41,7 +41,7 @@ object PermissionChecks {
      * 但请求会被系统静默拦截。vivo 无法查询，只能提醒用户手动检查。
      */
     fun backgroundPopup(ctx: Context): Item {
-        if (isVivo) return Item(Level.WARN, "需手动允许（后台弹出界面 + 关联启动）")
+        if (isVivo) return Item(Level.WARN, "系统不开放查询，拉不起时再检查此项")
         if (!isMiui) return Item(Level.NA, "非小米系统 · 不适用")
         return try {
             val aom = ctx.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager

@@ -99,6 +99,9 @@ fun HomeScreen() {
     var popupItem by remember { mutableStateOf(PermissionChecks.backgroundPopup(ctx)) }
     var dndItem by remember { mutableStateOf(PermissionChecks.dnd(ctx)) }
     var batteryItem by remember { mutableStateOf(PermissionChecks.battery(ctx)) }
+    var likeJzReady by remember {
+        mutableStateOf(ActionLauncher.isAccessibilityServiceEnabled(ctx, ActionLauncher.LIKEJZ_PACKAGE))
+    }
 
     // 保活状态
     var guardEnabled by remember { mutableStateOf(AppPrefs.isGuardEnabled(ctx)) }
@@ -127,6 +130,13 @@ fun HomeScreen() {
             popupItem = snapshot.first
             dndItem = snapshot.second
             batteryItem = snapshot.third
+            // 前置检查里的 Like记账 状态、Shizuku 状态也实时刷新，避免显示过期结果
+            likeJzReady = ActionLauncher.isAccessibilityServiceEnabled(ctx, ActionLauncher.LIKEJZ_PACKAGE)
+            val sz = withContext(Dispatchers.IO) {
+                KeepAlive.isShizukuAlive() to KeepAlive.isShizukuGranted()
+            }
+            shizukuAlive = sz.first
+            shizukuGranted = sz.second
             delay(1000)
         }
     }
@@ -312,6 +322,7 @@ fun HomeScreen() {
         ActionLauncher.isPackageInstalled(ctx, targetPkg)
     } else null
     val shotBlocked = actionMode == AppPrefs.ACTION_SHOT && !serviceEnabled
+    val linkIsLikeJz = actionMode == AppPrefs.ACTION_LINK && ActionLauncher.isLikeJzLink(ctx, deepLink)
 
     val launchIssues = buildList {
         if (shotBlocked) {
@@ -319,6 +330,9 @@ fun HomeScreen() {
         }
         if (actionMode == AppPrefs.ACTION_LINK && !linkResolvable) {
             add("未找到能处理该快捷指令的 App：请确认支持的记账软件（默认 Like记账）已安装，或在本页修改快捷指令地址。")
+        }
+        if (linkIsLikeJz && linkResolvable && !likeJzReady) {
+            add("Like记账 的「Like记账 · 自动记账」无障碍未开启：AI 一键识屏不会生效。请到 Like记账 → 设置 开启该无障碍并配置 AI 模型。")
         }
         if (actionMode == AppPrefs.ACTION_SHOT && targetInstalled == false) {
             add("未检测到目标记账 App（$targetPkg）：触发后没有应用能接收截图。")
@@ -798,6 +812,17 @@ fun HomeScreen() {
                                             }
                                         }
                                     )
+                                    if (linkIsLikeJz) {
+                                        CheckRow(
+                                            ok = likeJzReady,
+                                            label = "Like记账 识屏",
+                                            text = if (likeJzReady) {
+                                                "「自动记账」无障碍已开启；还需在 Like记账 内配置 AI 模型"
+                                            } else {
+                                                "未开启「Like记账 · 自动记账」无障碍，识屏不会生效"
+                                            }
+                                        )
+                                    }
                                     CheckRow(
                                         ok = true,
                                         label = "回设置页",
@@ -861,17 +886,17 @@ fun HomeScreen() {
                                         LaunchStep(
                                             index = 1,
                                             title = "确认快捷指令地址",
-                                            body = "默认 likejz://ai-scan 是 Like记账 的自动记账快捷指令；换用其他支持的记账软件时改成它提供的地址。"
+                                            body = "默认 likejz://ai-scan 是 Like记账 的「AI 一键识屏」快捷指令；换用其他支持的记账软件时改成它提供的地址。"
                                         )
                                         LaunchStep(
                                             index = 2,
-                                            title = "确认装了支持的记账软件",
-                                            body = "下方显示「可处理快捷指令」才算打通；没装或地址写错时触发会没有反应。"
+                                            title = "在 Like记账 里准备好识屏",
+                                            body = "Like记账 必须先开启「Like记账 · 自动记账」无障碍并配置 AI 模型，否则触发后没有反应（下方前置检查会显示状态）。"
                                         )
                                         LaunchStep(
                                             index = 3,
                                             title = "点顶部「测试一次」",
-                                            body = "能直接跳到记账软件（默认 Like记账）的自动记账页就说明配好了。整个动作不截屏，也不需要无障碍。"
+                                            body = "Like记账 会在当前画面上弹出识屏悬浮窗，不会跳到 Like记账 界面；出现悬浮窗就说明配好了。整个动作不需要记账增强自己的无障碍。"
                                         )
                                     } else {
                                         LaunchStep(
@@ -1049,7 +1074,7 @@ fun HomeScreen() {
                                 Spacer(Modifier.height(4.dp))
                                 GuideStep(
                                     title = "触发了但没跳转",
-                                    body = "看「关于」页的日志：是否「已发出启动请求」、是否出现「备用启动」或 6 秒后的确认结果。到「权限」页允许「后台弹出界面」，vivo / iQOO 还要允许「关联启动」，电池设为无限制并允许自启动。若仍被厂商拦截，可在「保活」页用 Shizuku / Root 开启后台守护，日志里的备用启动会走 shell 拉起。"
+                                    body = "看「关于」页日志：出现「Like记账 已响应：识屏悬浮窗出现」才算成功；若提示未检测到悬浮窗，先到 Like记账 里开启「Like记账 · 自动记账」无障碍并配置 AI 模型（支付、密码等受保护页面无法识屏）。换用其他记账软件时，再到「权限」页允许「后台弹出界面」，vivo / iQOO 还要允许「关联启动」。"
                                 )
                                 GuideStep(
                                     title = "轻敲没有触发",
@@ -1070,7 +1095,7 @@ fun HomeScreen() {
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "记账增强 v1.1.0 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
+                                    "记账增强 v1.1.1 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 16.sp

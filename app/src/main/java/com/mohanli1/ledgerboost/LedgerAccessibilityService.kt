@@ -158,6 +158,9 @@ class LedgerAccessibilityService : AccessibilityService() {
     /** 最近一个前台窗口的包名，只用于跳转后确认目标界面是否出现 */
     @Volatile private var lastForegroundPkg = ""
 
+    /** 最近一次出现 Like记账 窗口（识屏悬浮窗 / 界面）的时间 */
+    @Volatile private var lastLikeJzWindowAt = 0L
+
     /** 正在截屏/处理，防重入 */
     @Volatile private var inFlight = false
 
@@ -226,6 +229,9 @@ class LedgerAccessibilityService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != "android") {
             lastForegroundPkg = pkg
+        }
+        if (pkg == ActionLauncher.LIKEJZ_PACKAGE) {
+            lastLikeJzWindowAt = SystemClock.elapsedRealtime()
         }
         if (pkg in SYSTEM_UI_PACKAGES) {
             lastSystemUiWindowTime = SystemClock.elapsedRealtime()
@@ -398,13 +404,25 @@ class LedgerAccessibilityService : AccessibilityService() {
             addEvent("权限检查：后台弹出界面 ${popup.text}，拉起目标 App 可能被系统拦截")
         }
 
+        val expected = ActionLauncher.handlerPackage(this, link)
+
+        // Like记账 的 likejz://ai-scan 只是跳板，真正识屏靠它自己的「自动记账」无障碍服务弹悬浮窗。
+        // 没开时它只会闪退并弹一个容易被系统吞掉的 Toast，看起来就是「没反应」，这里直接给出明确提示。
+        if (expected == ActionLauncher.LIKEJZ_PACKAGE &&
+            !ActionLauncher.isAccessibilityServiceEnabled(this, ActionLauncher.LIKEJZ_PACKAGE)
+        ) {
+            addEvent("Like记账 的「Like记账 · 自动记账」无障碍未开启，AI 一键识屏不会生效；已打开 Like记账")
+            toast("请先在 Like记账 开启「自动记账」无障碍并配置 AI 模型")
+            ActionLauncher.openMainApp(this, ActionLauncher.LIKEJZ_PACKAGE)
+            return
+        }
+
         val err = ActionLauncher.openLink(this, link)
         if (err != null) {
             addEvent("快捷指令跳转失败：$err")
             toast("快捷指令跳转失败：$err")
             return
         }
-        val expected = ActionLauncher.handlerPackage(this, link)
         addEvent(
             "已发出启动请求: $link" +
                     if (expected != null) " → $expected" else "（未解析到目标应用）"
@@ -413,10 +431,11 @@ class LedgerAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * 深链跳转确认 + 兜底：
-     *  1.5s 目标没到前台 → 若启用了 Shizuku / Root，用 shell 的 am start 再拉一次
-     *  4.0s 还没到前台 → 改为打开目标 App 主界面（至少让用户看到反应）
-     *  6.0s 输出最终确认结果
+     * 深链跳转确认：
+     *  - Like记账 的 likejz://ai-scan 只是跳板，真正识屏是它自己的「自动记账」无障碍服务
+     *    在当前界面上弹悬浮窗，不会切到 Like记账前台，所以只检查有没有 Like记账 的窗口事件，
+     *    检测不到也不自动打开主界面，避免打断正在进行的识屏。
+     *  - 其他自定义目标 App 仍按「是否切到目标前台」判断，4 秒兜底打开主界面。
      */
     private var linkVerifySeq = 0
 
@@ -424,49 +443,29 @@ class LedgerAccessibilityService : AccessibilityService() {
         val target = expectedPkg?.trim().orEmpty()
         if (target.isEmpty()) return
         val seq = ++linkVerifySeq
+        val sentAt = SystemClock.elapsedRealtime()
+
+        if (target == ActionLauncher.LIKEJZ_PACKAGE) {
+            mainHandler.postDelayed({
+                if (seq != linkVerifySeq) return@postDelayed
+                val responded = lastForegroundPkg == target || lastLikeJzWindowAt >= sentAt
+                if (responded) {
+                    addEvent("Like记账 已响应：识屏悬浮窗出现")
+                } else {
+                    addEvent(
+                        "已发送给 Like记账，但未检测到识屏悬浮窗：" +
+                                "请确认 Like记账 内已配置 AI 模型并开启「AI 一键识屏」（支付、密码等受保护页面无法识屏）"
+                    )
+                }
+            }, 2000L)
+            return
+        }
 
         mainHandler.postDelayed({
             if (seq != linkVerifySeq) return@postDelayed
             if (lastForegroundPkg == target) return@postDelayed
-            worker.execute {
-                if (!KeepAlive.hasShellAccess()) {
-                    mainHandler.post {
-                        if (seq == linkVerifySeq) addEvent("目标未到前台，且未开启 Shizuku / Root，无法备用启动")
-                    }
-                    return@execute
-                }
-                mainHandler.post {
-                    if (seq == linkVerifySeq) addEvent("目标未到前台，改用 Shizuku / Root 备用启动…")
-                }
-                val r = KeepAlive.openUriAsShell(target, link)
-                val firstLine = r.out.lineSequence()
-                    .map { it.trim() }
-                    .firstOrNull { it.isNotEmpty() }
-                    .orEmpty()
-                mainHandler.post {
-                    if (seq == linkVerifySeq) {
-                        addEvent("备用启动结果: code=${r.code} ${firstLine.take(80)}".trim())
-                    }
-                }
-            }
-        }, 1500L)
-
-        mainHandler.postDelayed({
-            if (seq != linkVerifySeq) return@postDelayed
-            if (lastForegroundPkg == target) return@postDelayed
-            val main = try {
-                packageManager.getLaunchIntentForPackage(target)
-            } catch (_: Exception) {
-                null
-            }
-            if (main != null) {
-                try {
-                    main.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    startActivity(main)
-                    addEvent("快捷指令入口未生效，已改为打开 $target 主界面")
-                } catch (e: Exception) {
-                    addEvent("打开 $target 主界面失败: ${e.javaClass.simpleName} ${e.message ?: ""}".trim())
-                }
+            if (ActionLauncher.openMainApp(this, target)) {
+                addEvent("快捷指令入口未生效，已改为打开 $target 主界面")
             }
         }, 4000L)
 

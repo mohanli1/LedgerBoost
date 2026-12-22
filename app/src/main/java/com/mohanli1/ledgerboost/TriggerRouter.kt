@@ -70,6 +70,25 @@ object TriggerRouter {
         // 后台服务拉起其他应用，交给服务执行会表现为「日志说已发出请求，但什么都没打开」。
         if (context is android.app.Activity) {
             val link = AppPrefs.getDeepLink(context).trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK }
+            val expected = ActionLauncher.handlerPackage(context, link)
+
+            // Like记账 的 likejz://ai-scan 只是跳板：真正识屏靠它自己的「自动记账」无障碍服务弹悬浮窗。
+            // 没开时它只会闪退并弹一个容易被系统吞掉的 Toast，用户看到的就是「没反应」，
+            // 所以这里直接把 Like记账 打开并提示去开启。
+            if (expected == ActionLauncher.LIKEJZ_PACKAGE &&
+                !ActionLauncher.isAccessibilityServiceEnabled(context, ActionLauncher.LIKEJZ_PACKAGE)
+            ) {
+                EventLog.add("$sourceLabel 触发（快捷指令）")
+                EventLog.add("Like记账 的「Like记账 · 自动记账」无障碍未开启，AI 一键识屏不会生效；已打开 Like记账")
+                Toast.makeText(
+                    context.applicationContext,
+                    "请先在 Like记账 开启「自动记账」无障碍并配置 AI 模型",
+                    Toast.LENGTH_LONG
+                ).show()
+                ActionLauncher.openMainApp(context.applicationContext, ActionLauncher.LIKEJZ_PACKAGE)
+                return true
+            }
+
             val err = ActionLauncher.openLink(context.applicationContext, link)
             if (err != null) {
                 EventLog.add("$sourceLabel 触发（快捷指令）失败：$err")
@@ -80,7 +99,6 @@ object TriggerRouter {
                 ).show()
                 return false
             }
-            val expected = ActionLauncher.handlerPackage(context, link)
             EventLog.add("$sourceLabel 触发（快捷指令）")
             EventLog.add(
                 "已发出启动请求: $link" +
@@ -90,7 +108,8 @@ object TriggerRouter {
             return true
         }
 
-        // 快捷指令：由后台服务触发；服务在跑就交给服务统一记录；服务没开也能直接跳转，不需要无障碍
+        // 快捷指令：Activity 触发时已经在上面直接拉起；这里只处理没有 Activity 的入口。
+        // 服务在跑就交给服务统一记录；服务没开也能直接跳转，不需要无障碍
         if (LedgerAccessibilityService.isRunning &&
             LedgerAccessibilityService.triggerFromShortcut(
                 context.applicationContext, AppPrefs.ACTION_LINK, sourceLabel
