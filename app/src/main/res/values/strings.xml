@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">记账增强</string>
+    <string name="accessibility_service_description">用于记账增强：监听背部轻敲或按键设为静音的事件，或响应快捷方式、打开应用入口，按设置执行快捷指令跳转，或截屏并分享给记账应用。仅使用系统截屏接口，不读取屏幕文本内容、不申请网络权限；同时记录音量键与系统界面窗口，用于区分手动静音。</string>
+</resources>

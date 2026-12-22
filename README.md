@@ -1,0 +1,93 @@
+# 记账增强 LedgerBoost
+
+**把背部轻敲 / AI 键变成记账入口的 Android 小工具**（Miuix UI，包名 `com.mohanli1.ledgerboost`）。
+
+在手机上轻敲背部或按一下 AI 键，直接打开 Like记账 的自动记账页，或截屏分享给 Like记账 识别账单，省掉「解锁 → 找 App → 点记账」的步骤。
+
+> **来源与致敬**：静音触发的原始思路来自 [JiXiangKing80/XiaoMiBackTapHTTP](https://github.com/JiXiangKing80/XiaoMiBackTapHTTP)（MIT License，Copyright (c) 2026 JiXiangKing80）——「背部轻敲绑定静音 → 无障碍服务接收铃声广播」。本应用沿用 [QuickGesturePlus / 快捷手势+](https://github.com/mohanli1/QuickGesturePlus) 的触发链路、保活与日志实现，并改为面向记账场景的双触发 × 双动作结构。原项目版权声明与 MIT 许可条款完整保留，感谢原作者的开源工作。
+
+## 功能
+
+### 两种触发方式
+
+| 方式 | 适用机型 | 原理 |
+|---|---|---|
+| **方式二 · 快捷方式 / 打开应用**（默认） | vivo OriginOS 等可直接把背部轻敲 / AI 键设为「打开应用」或绑定快捷方式的机型 | 系统启动本应用或快捷方式入口，执行动作后立即退出；可开启「打开应用即触发」，启动即执行并自动退出 |
+| **方式一 · 静音触发** | 小米 / Redmi HyperOS、OPPO / 一加等只能把按键设为「静音」的机型 | 无障碍监听系统铃声广播，铃声变成静音 / 振动时触发，随后自动还原铃声再执行动作 |
+
+### 两种执行动作
+
+| 动作 | 说明 | 依赖 |
+|---|---|---|
+| **快捷指令**（默认） | 打开 `likejz://ai-scan`（Like记账 自动记账快捷指令） | 无需无障碍，不截屏 |
+| **分享截图** | 调用系统无障碍截屏接口，压缩后分享给 Like记账（默认包名 `com.zyydxs.likejz`） | 需要无障碍服务；支付 / 密码页面受系统保护无法截取 |
+
+### 其他
+
+- **首次启动四步引导**：触发方式 → 执行动作 → 权限检查 → 打开应用跳转与摘要。
+- **打开应用即触发**：带防呆设计，长按图标「设置」、从最近任务返回或从无障碍设置进入时始终显示设置页，不会误触发。
+- **权限集中管理**：无障碍、勿扰、后台弹出界面、电池优化、自启动五项一键跳转并实时检测。
+- **可选后台保活**：支持 Shizuku / Root 守护脚本（每 10 秒检查并写回无障碍开关），重启后可恢复。
+- **隐藏后台多任务卡片**：可选从最近任务列表隐藏本应用，避免误划掉卡片导致无障碍被关闭；回设置请长按图标 →「设置」。
+- **诊断日志**：记录最近 20 条触发链路，支持复制，自动清理 7 天前日志。
+- **关于页**：开源仓库、MIT 协议、致谢与检查更新（访问 GitHub Releases 比较版本号）。
+- **纯本地**：配置与日志只保存在本机；除「检查更新」外不联网，不上传任何数据。
+
+## 下载安装
+
+- 安装包见 [Releases](https://github.com/mohanli1/LedgerBoost/releases)，下载 `LedgerBoost-vX.Y.Z-release.apk`。
+- 最低 Android 8.0（API 26），目标 API 34。
+
+### 校验签名
+
+仓库根目录附有公钥证书 [`quickgesture-cert.pem`](quickgesture-cert.pem)（**不含私钥**）：
+
+```bash
+apksigner verify --print-certs LedgerBoost-v1.0.5-release.apk
+# 期望的证书 SHA-256：
+# a511d458487825b9daa9185720ce8a9478fb2ec6dace61519e0f0aeb6ce2b23d
+```
+
+## 使用步骤
+
+1. 首次打开按引导选择触发方式与动作，并按提示开启需要的权限。
+2. 在系统设置里把背部轻敲 / AI 键设为：
+   - 方式一：设为「静音」或「切换响铃、振动和静音」；
+   - 方式二：设为「打开应用」并选择「记账增强」，或在按键上绑定本应用的「立即记账」「截图记账」快捷方式。
+3. 点 App 顶部「测试一次」验证链路；没反应时到「关于」页看诊断日志。
+4. 开启「打开应用即触发」后，回设置页请**长按桌面图标 →「设置」**，或 系统设置 → 无障碍 → 记账增强 → 设置。
+
+### 常见问题
+
+- **小米 / Redmi 背部轻敲没有「打开应用」选项**：请使用方式一（静音触发）。
+- **开启「打开应用即触发」后怎么进设置**：长按桌面图标 →「设置」。
+- **无障碍开关是灰色的（Android 13+）**：应用信息 → 右上角 ⋮ → 允许受限设置。
+- **旧版本数据**：默认目标从旧版本升级后可能仍是旧值，到目标 App / 快捷指令处点「恢复默认」即可。
+
+## 构建
+
+```bash
+# 需要 JDK 17、Android SDK（compileSdk 34）
+./gradlew assembleRelease        # 或使用本地 Gradle 8.5 + AGP 8.2
+```
+
+签名信息放在仓库外的 `keystore.properties`（不提交）：
+
+```properties
+storeFile=quickgesture.jks
+storePassword=***
+keyAlias=quickgesture
+keyPassword=***
+```
+
+## 致谢
+
+- [XiaoMiBackTapHTTP](https://github.com/JiXiangKing80/XiaoMiBackTapHTTP) — JiXiangKing80，MIT：背部轻敲绑定静音 + 无障碍监听铃声的原始思路。
+- [QuickGesturePlus / 快捷手势+](https://github.com/mohanli1/QuickGesturePlus) — 本项目的前身，沿用触发、保活、日志与界面结构。
+- [Miuix for Android](https://github.com/miuix-kotlin-multiplatform/miuix) — HyperOS 风格的 Compose 组件库。
+- [Shizuku](https://github.com/RikkaApps/Shizuku) — RikkaApps，Apache-2.0：可选的后台保活授权框架。
+- **Like记账** — 默认适配的记账 App，感谢其开放 `likejz://ai-scan` 自动记账快捷指令。
+
+## 开源协议
+
+[MIT License](LICENSE)

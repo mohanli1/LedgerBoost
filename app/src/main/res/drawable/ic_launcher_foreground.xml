@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 同步循环轨迹 + 中心闪电 + 账单勾选 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <!-- 同步循环轨迹 -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFB5EAD7"
+        android:strokeWidth="22"
+        android:strokeLineCap="round"
+        android:pathData="M116,256 C116,176 184,116 264,116 C344,116 404,176 404,256 C404,336 344,396 264,396 C184,396 116,336 116,256 Z" />
+
+    <!-- 环形箭头节点 -->
+    <path
+        android:fillColor="#FFFFD166"
+        android:pathData="M388,148 m-14,0 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0" />
+    <path
+        android:fillColor="#FF6EE7D7"
+        android:pathData="M124,364 m-14,0 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0" />
+
+    <!-- 中心闪电 -->
+    <path android:pathData="M264,146 L214,272 L284,272 L244,366 L314,232 L244,232 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="214"
+                android:startY="146"
+                android:endX="314"
+                android:endY="366"
+                android:startColor="#FF26D6B6"
+                android:endColor="#FF1F8FB4" />
+        </aapt:attr>
+    </path>
+
+    <!-- 账单勾选 -->
+    <path
+        android:fillColor="#E6FFFFFF"
+        android:pathData="M186,316 H326 A20,20 0 0 1 346,336 V368 A20,20 0 0 1 326,388 H186 A20,20 0 0 1 166,368 V336 A20,20 0 0 1 186,316 Z" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FF1F8FB4"
+        android:strokeWidth="10"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M186,352 L212,370 L246,334" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFD7F2EC"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:pathData="M264,352 L326,352" />
+</vector>

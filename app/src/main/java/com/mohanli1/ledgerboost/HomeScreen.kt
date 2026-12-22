@@ -1,0 +1,1823 @@
+package com.mohanli1.ledgerboost
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.extra.SuperSwitch
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.HorizontalDivider
+
+private const val REQUEST_SHIZUKU = 10086
+
+private val OkColor = Color(0xFF34C759)
+private val WarnColor = Color(0xFFFF9F0A)
+private val ErrColor = Color(0xFFFF3B30)
+private val GrayColor = Color(0xFF8E8E93)
+
+@Composable
+fun HomeScreen() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // 配置项
+    var triggerSource by remember { mutableStateOf(AppPrefs.getTriggerSource(ctx)) }
+    var actionMode by remember { mutableStateOf(AppPrefs.getActionMode(ctx)) }
+    var vibrateCompat by remember { mutableStateOf(AppPrefs.isVibrateCompatEnabled(ctx)) }
+    var manualGuard by remember { mutableStateOf(AppPrefs.isManualGuardEnabled(ctx)) }
+    var delayMs by remember { mutableStateOf(AppPrefs.getDelayMs(ctx)) }
+    var maxEdge by remember { mutableStateOf(AppPrefs.getMaxEdge(ctx)) }
+    var quality by remember { mutableStateOf(AppPrefs.getQuality(ctx)) }
+    var deepLink by remember { mutableStateOf(AppPrefs.getDeepLink(ctx)) }
+    var targetPkg by remember { mutableStateOf(AppPrefs.getTargetPackage(ctx)) }
+    var launchTrigger by remember { mutableStateOf(AppPrefs.isLaunchTriggerEnabled(ctx)) }
+    var hideRecents by remember { mutableStateOf(AppPrefs.isHideRecentsEnabled(ctx)) }
+
+    // 运行状态
+    var tab by remember { mutableStateOf(0) }
+    var showLaunchDialog by remember { mutableStateOf(false) }
+    var serviceEnabled by remember { mutableStateOf(LedgerAccessibilityService.isServiceEnabled(ctx)) }
+    var events by remember { mutableStateOf(LedgerAccessibilityService.getEvents()) }
+    var popupItem by remember { mutableStateOf(PermissionChecks.backgroundPopup(ctx)) }
+    var dndItem by remember { mutableStateOf(PermissionChecks.dnd(ctx)) }
+    var batteryItem by remember { mutableStateOf(PermissionChecks.battery(ctx)) }
+
+    // 保活状态
+    var guardEnabled by remember { mutableStateOf(AppPrefs.isGuardEnabled(ctx)) }
+    var guardRunning by remember { mutableStateOf(false) }
+    var rootOk by remember { mutableStateOf<Boolean?>(null) }
+    var shizukuAlive by remember { mutableStateOf(false) }
+    var shizukuGranted by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf("") }
+    var shizukuTick by remember { mutableStateOf(0) }
+
+    val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val primary = MiuixTheme.colorScheme.primary
+
+    // 每秒刷新服务状态、权限与日志
+    LaunchedEffect(Unit) {
+        while (true) {
+            serviceEnabled = LedgerAccessibilityService.isServiceEnabled(ctx)
+            events = LedgerAccessibilityService.getEvents()
+            val snapshot = withContext(Dispatchers.IO) {
+                Triple(
+                    PermissionChecks.backgroundPopup(ctx),
+                    PermissionChecks.dnd(ctx),
+                    PermissionChecks.battery(ctx)
+                )
+            }
+            popupItem = snapshot.first
+            dndItem = snapshot.second
+            batteryItem = snapshot.third
+            delay(1000)
+        }
+    }
+
+    // 初次进入：IO 线程检测 root / 守护 / Shizuku
+    LaunchedEffect(Unit) {
+        val result = withContext(Dispatchers.IO) {
+            val root = KeepAlive.hasRoot()
+            val running = KeepAlive.isGuardRunning()
+            val alive = KeepAlive.isShizukuAlive()
+            val granted = KeepAlive.isShizukuGranted()
+            listOf(root, running, alive, granted)
+        }
+        rootOk = result[0] as Boolean
+        guardRunning = result[1] as Boolean
+        shizukuAlive = result[2] as Boolean
+        shizukuGranted = result[3] as Boolean
+    }
+
+    // Shizuku 授权结果回调
+    DisposableEffect(Unit) {
+        val handler = Handler(Looper.getMainLooper())
+        val listener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == REQUEST_SHIZUKU) {
+                handler.post {
+                    Toast.makeText(
+                        ctx,
+                        if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            "Shizuku 已授权，可开启后台守护"
+                        } else {
+                            "Shizuku 授权被拒绝"
+                        },
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    shizukuTick++
+                }
+            }
+        }
+        try {
+            Shizuku.addRequestPermissionResultListener(listener)
+        } catch (_: Throwable) {
+        }
+        onDispose {
+            try {
+                Shizuku.removeRequestPermissionResultListener(listener)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    LaunchedEffect(shizukuTick) {
+        val pair = withContext(Dispatchers.IO) {
+            KeepAlive.isShizukuAlive() to KeepAlive.isShizukuGranted()
+        }
+        shizukuAlive = pair.first
+        shizukuGranted = pair.second
+    }
+
+    // ── 动作 ────────────────────────────────────────────────
+
+    /** 用透明入口按当前设置执行一次（与 AI 键/快捷方式同一条链路） */
+    fun runTest() {
+        try {
+            ctx.startActivity(TriggerActivity.intent(ctx, TriggerActivity.ACTION_AUTO))
+        } catch (e: Exception) {
+            Toast.makeText(ctx, "启动失败：${e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openAccessibilitySettings() {
+        try {
+            ctx.startActivity(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    fun startGuard() {
+        if (busy.isNotEmpty()) return
+        scope.launch {
+            busy = "启动守护"
+            val result = withContext(Dispatchers.IO) { KeepAlive.startGuard() }
+            delay(800)
+            val running = if (result.ok) {
+                withContext(Dispatchers.IO) { KeepAlive.isGuardRunning() }
+            } else {
+                false
+            }
+            val root = withContext(Dispatchers.IO) { KeepAlive.hasRoot() }
+            val pair = withContext(Dispatchers.IO) {
+                KeepAlive.isShizukuAlive() to KeepAlive.isShizukuGranted()
+            }
+            rootOk = root
+            shizukuAlive = pair.first
+            shizukuGranted = pair.second
+            busy = ""
+            if (result.ok) {
+                guardEnabled = true
+                guardRunning = running
+                AppPrefs.setGuardEnabled(ctx, true)
+                AppPrefs.setGuardMode(ctx, result.mode)
+                LedgerAccessibilityService.addEvent("已启动后台守护（${result.mode}）")
+                Toast.makeText(
+                    ctx,
+                    if (result.mode == "root") "Root 守护已启动" else "Shizuku 守护已启动",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                guardEnabled = false
+                guardRunning = false
+                AppPrefs.setGuardEnabled(ctx, false)
+                AppPrefs.setGuardMode(ctx, "")
+                Toast.makeText(ctx, result.message, Toast.LENGTH_LONG).show()
+            }
+            delay(600)
+            serviceEnabled = LedgerAccessibilityService.isServiceEnabled(ctx)
+        }
+    }
+
+    fun stopGuard() {
+        if (busy.isNotEmpty()) return
+        scope.launch {
+            busy = "停止守护"
+            withContext(Dispatchers.IO) { KeepAlive.stopGuard() }
+            guardEnabled = false
+            guardRunning = false
+            AppPrefs.setGuardEnabled(ctx, false)
+            AppPrefs.setGuardMode(ctx, "")
+            busy = ""
+            LedgerAccessibilityService.addEvent("后台守护已停止")
+            Toast.makeText(ctx, "后台守护已停止", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun repairNow() {
+        if (busy.isNotEmpty()) return
+        scope.launch {
+            busy = "修复无障碍"
+            val r = withContext(Dispatchers.IO) { KeepAlive.repair() }
+            busy = ""
+            val ok = r.code == 0 && r.out.contains("OK")
+            Toast.makeText(
+                ctx,
+                if (ok) "已请求系统重新启用无障碍" else "修复失败：${r.out.take(80)}",
+                Toast.LENGTH_LONG
+            ).show()
+            delay(700)
+            serviceEnabled = LedgerAccessibilityService.isServiceEnabled(ctx)
+            rootOk = withContext(Dispatchers.IO) { KeepAlive.hasRoot() }
+        }
+    }
+
+    fun refreshPermissions() {
+        scope.launch {
+            val snapshot = withContext(Dispatchers.IO) {
+                Triple(
+                    PermissionChecks.backgroundPopup(ctx),
+                    PermissionChecks.dnd(ctx),
+                    PermissionChecks.battery(ctx)
+                )
+            }
+            popupItem = snapshot.first
+            dndItem = snapshot.second
+            batteryItem = snapshot.third
+            Toast.makeText(ctx, "权限状态已刷新", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val sourceLabel = when {
+        triggerSource == AppPrefs.SOURCE_SILENT -> "静音触发"
+        launchTrigger -> "快捷方式 / 打开应用"
+        else -> "快捷方式"
+    }
+    val actionLabel = if (actionMode == AppPrefs.ACTION_LINK) "快捷指令" else "分享截图"
+
+    // 打开应用跳转的前置检查（随配置变化自动重算）
+    val linkResolvable = if (actionMode == AppPrefs.ACTION_LINK) {
+        ActionLauncher.canOpenLink(ctx, deepLink)
+    } else true
+    val targetInstalled: Boolean? = if (actionMode == AppPrefs.ACTION_SHOT && targetPkg.isNotBlank()) {
+        ActionLauncher.isPackageInstalled(ctx, targetPkg)
+    } else null
+    val shotBlocked = actionMode == AppPrefs.ACTION_SHOT && !serviceEnabled
+
+    val launchIssues = buildList {
+        if (shotBlocked) {
+            add("无障碍服务未开启，分享截图会失败；请先到「权限」页开启，或把动作改为「快捷指令」。")
+        }
+        if (actionMode == AppPrefs.ACTION_LINK && !linkResolvable) {
+            add("未找到能处理该快捷指令的 App：请确认 Like记账 已安装，或在本页修改快捷指令地址。")
+        }
+        if (actionMode == AppPrefs.ACTION_SHOT && targetInstalled == false) {
+            add("未检测到目标记账 App（$targetPkg）：触发后没有应用能接收截图。")
+        }
+    }
+    val switchingToShortcut = triggerSource != AppPrefs.SOURCE_SHORTCUT
+
+    fun confirmEnableLaunch() {
+        launchTrigger = true
+        AppPrefs.setLaunchTriggerEnabled(ctx, true)
+        if (switchingToShortcut) {
+            triggerSource = AppPrefs.SOURCE_SHORTCUT
+            AppPrefs.setTriggerSource(ctx, triggerSource)
+        }
+        ShortcutPublisher.update(ctx)
+        showLaunchDialog = false
+        Toast.makeText(
+            ctx,
+            "已开启：启动应用即触发；回设置请长按图标 →「设置」",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    // ── 界面 ────────────────────────────────────────────────
+
+    Scaffold(
+        topBar = { TopAppBar(title = "记账增强") }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            SegmentedTabs(
+                tabs = listOf("权限", "触发", "保活", "关于"),
+                selected = tab,
+                onSelect = { tab = it },
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 6.dp, bottom = 10.dp)
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 2.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (tab) {
+                    // ═══════════════════════════════════════════
+                    // 0 · 权限
+                    // ═══════════════════════════════════════════
+                    0 -> {
+                        Card {
+                            Column(Modifier.padding(16.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        Modifier
+                                            .size(10.dp)
+                                            .background(
+                                                if (serviceEnabled) OkColor else ErrColor,
+                                                CircleShape
+                                            )
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (serviceEnabled) "无障碍服务运行中" else "无障碍服务未开启",
+                                            fontSize = 17.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "全部权限都在这页，点任意一行去设置，返回后自动刷新。",
+                                            fontSize = 12.sp,
+                                            color = summaryColor,
+                                            lineHeight = 17.sp
+                                        )
+                                    }
+                                }
+
+                                if (!serviceEnabled) {
+                                    Spacer(Modifier.height(12.dp))
+                                    Button(
+                                        text = "去开启无障碍服务",
+                                        onClick = { openAccessibilitySettings() },
+                                        submit = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        "Android 13+ 若开关是灰色，请到 应用信息 → 右上角 ⋮ → 允许受限设置。",
+                                        fontSize = 11.sp,
+                                        color = summaryColor,
+                                        lineHeight = 16.sp
+                                    )
+                                }
+
+                                Spacer(Modifier.height(12.dp))
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = MiuixTheme.colorScheme.outline
+                                )
+                                Spacer(Modifier.height(6.dp))
+
+                                PermRow(
+                                    label = "无障碍服务",
+                                    text = if (serviceEnabled) "已开启" else "未开启",
+                                    level = if (serviceEnabled) PermissionChecks.Level.OK else PermissionChecks.Level.BAD,
+                                    usage = "静音触发必备；截屏分享也依赖它。快捷指令 + 快捷方式不需要。"
+                                ) { openAccessibilitySettings() }
+                                PermRow(
+                                    label = "勿扰权限",
+                                    text = dndItem.text,
+                                    level = dndItem.level,
+                                    usage = "静音触发后还原铃声需要。"
+                                ) {
+                                    try {
+                                        ctx.startActivity(
+                                            Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                                PermRow(
+                                    label = "后台弹出界面",
+                                    text = popupItem.text,
+                                    level = popupItem.level,
+                                    usage = "后台拉起记账 App 需要，小米 / Redmi 必须允许。"
+                                ) { openAppDetails(ctx) }
+                                PermRow(
+                                    label = "电池优化",
+                                    text = batteryItem.text,
+                                    level = batteryItem.level,
+                                    usage = "建议设为无限制，避免后台被系统冻结。"
+                                ) { requestIgnoreBatteryOptimization(ctx) }
+                                PermRow(
+                                    label = "自启动",
+                                    text = "需手动确认（系统不开放查询）",
+                                    level = PermissionChecks.Level.WARN,
+                                    usage = "建议允许，重启手机后自动恢复服务。"
+                                ) { openAppDetails(ctx) }
+
+                                Spacer(Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(
+                                        text = "重新检查",
+                                        onClick = { refreshPermissions() },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Button(
+                                        text = "应用详情",
+                                        onClick = { openAppDetails(ctx) },
+                                        submit = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+
+                        Card {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(
+                                    "本应用只使用系统截屏接口，不读取屏幕文字；除「检查更新」访问 GitHub 获取版本号外不联网，配置与日志仅保存在本机。",
+                                    fontSize = 11.sp,
+                                    color = summaryColor,
+                                    lineHeight = 17.sp
+                                )
+                            }
+                        }
+                    }
+
+                    // ═══════════════════════════════════════════
+                    // 1 · 触发（触发方式 + 用法 + 动作）
+                    // ═══════════════════════════════════════════
+                    1 -> {
+                        // ① 当前组合 + 测试
+                        Card {
+                            Column(Modifier.padding(16.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        Modifier
+                                            .size(10.dp)
+                                            .background(
+                                                if (serviceEnabled) OkColor else WarnColor,
+                                                CircleShape
+                                            )
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = "$sourceLabel → $actionLabel",
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = if (serviceEnabled) "无障碍服务运行中" else "无障碍服务未开启",
+                                            fontSize = 12.sp,
+                                            color = summaryColor
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                if (actionMode == AppPrefs.ACTION_SHOT && !serviceEnabled) {
+                                    Button(
+                                        text = "去开启无障碍服务",
+                                        onClick = { openAccessibilitySettings() },
+                                        submit = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        "分享截图需要无障碍服务才能截屏；只选快捷指令则不需要。",
+                                        fontSize = 11.sp,
+                                        color = summaryColor,
+                                        lineHeight = 16.sp
+                                    )
+                                } else {
+                                    Button(
+                                        text = if (actionMode == AppPrefs.ACTION_SHOT) "测试一次（截屏并分享）" else "测试一次（快捷指令）",
+                                        onClick = { runTest() },
+                                        submit = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        if (actionMode == AppPrefs.ACTION_SHOT) {
+                                            "走与触发时相同的链路：截当前屏幕并分享给目标记账 App。"
+                                        } else {
+                                            "直接打开下方设置的快捷指令地址，验证记账 App 是否接收；不需要无障碍。"
+                                        },
+                                        fontSize = 11.sp,
+                                        color = summaryColor,
+                                        lineHeight = 16.sp
+                                    )
+                                }
+
+                                if (launchTrigger && triggerSource != AppPrefs.SOURCE_SHORTCUT) {
+                                    Spacer(Modifier.height(12.dp))
+                                    Text(
+                                        "「打开应用即触发」已开启，但当前使用方式是「静音触发」，启动应用不会触发。",
+                                        fontSize = 12.sp,
+                                        color = WarnColor,
+                                        lineHeight = 17.sp
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Button(
+                                        text = "切换到方式二",
+                                        onClick = {
+                                            triggerSource = AppPrefs.SOURCE_SHORTCUT
+                                            AppPrefs.setTriggerSource(ctx, triggerSource)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
+
+                        // ② 方式一：静音触发
+                        Card {
+                            Column(Modifier.padding(16.dp)) {
+                                MethodHeader(
+                                    selected = triggerSource == AppPrefs.SOURCE_SILENT,
+                                    title = "方式一 · 静音触发",
+                                    subtitle = "背部轻敲 / AI 键在系统里设为「静音」",
+                                    onClick = {
+                                        triggerSource = AppPrefs.SOURCE_SILENT
+                                        AppPrefs.setTriggerSource(ctx, triggerSource)
+                                        if (launchTrigger) {
+                                            Toast.makeText(
+                                                ctx,
+                                                "已切到静音触发；「打开应用即触发」仍开启，切回方式二才生效",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    "系统把铃声切成静音（或振动）时触发，随即还原铃声再执行动作。不要求按键能绑定应用，适合只能把背部轻敲或按键设为「静音」的机型。",
+                                    fontSize = 12.sp,
+                                    color = summaryColor,
+                                    lineHeight = 18.sp
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            MiuixTheme.colorScheme.surfaceContainerHigh,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "静音触发 · 三步",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = primary
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    LaunchStep(
+                                        index = 1,
+                                        title = "系统里绑定「静音」",
+                                        body = "把背部轻敲或 AI 键设为「静音」或「切换响铃、振动和静音」；小米在 背部轻敲，OPPO / 一加在 快捷键 → 声音与振动。"
+                                    )
+                                    LaunchStep(
+                                        index = 2,
+                                        title = "开好无障碍与勿扰权限",
+                                        body = if (serviceEnabled && dndItem.level == PermissionChecks.Level.OK) {
+                                            "已就绪：无障碍运行中，勿扰权限已允许"
+                                        } else {
+                                            "到「权限」页开启无障碍服务和勿扰权限，并允许「后台弹出界面」，否则静音后无法还原铃声或拉不起记账 App"
+                                        }
+                                    )
+                                    LaunchStep(
+                                        index = 3,
+                                        title = "轻敲两下验证",
+                                        body = "轻敲前手机不能已经是静音；也可以点顶部「测试一次」，没反应就到「关于」页看日志。"
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                SuperSwitch(
+                                    title = "兼容振动触发",
+                                    summary = "铃声变成振动也算触发（部分机型静音动作实际落到振动）",
+                                    checked = vibrateCompat,
+                                    onCheckedChange = {
+                                        vibrateCompat = it
+                                        AppPrefs.setVibrateCompatEnabled(ctx, it)
+                                    },
+                                    insideMargin = DpSize(0.dp, 12.dp)
+                                )
+                                SuperSwitch(
+                                    title = "防误触抑制",
+                                    summary = "音量键或控制中心等系统界面操作导致的静音不触发",
+                                    checked = manualGuard,
+                                    onCheckedChange = {
+                                        manualGuard = it
+                                        AppPrefs.setManualGuardEnabled(ctx, it)
+                                    },
+                                    insideMargin = DpSize(0.dp, 12.dp)
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                UsageBox(
+                                    title = "机型设置与前提",
+                                    steps = listOf(
+                                        "小米 / Redmi（HyperOS、MIUI）" to
+                                                "设置 → 更多设置 → 快捷手势 → 背部轻敲 → 轻敲两下 → 选「静音」或「切换响铃、振动和静音」。",
+                                        "OPPO / 一加（AI 键 / 快捷键）" to
+                                                "设置 → 快捷键（或按钮与手势）→ 按键功能选「声音与振动」。若为循环切换，确认响铃的下一档是振动或静音。",
+                                        "其他机型" to
+                                                "任何能把背部轻敲、侧边栏或通知栏磁贴映射为「静音」的手机都能用。没有这类操作的机型请用方式二。",
+                                        "前提" to
+                                                "轻敲前手机不能已经是静音，否则铃声状态不变，不会触发。本方式始终需要开启无障碍。"
+                                    )
+                                )
+                            }
+                        }
+
+                        // ③ 方式二：快捷方式 / 打开应用触发
+                        Card {
+                            Column(Modifier.padding(16.dp)) {
+                                MethodHeader(
+                                    selected = triggerSource == AppPrefs.SOURCE_SHORTCUT,
+                                    title = "方式二 · 快捷方式 / 打开应用触发",
+                                    subtitle = "背部轻敲、AI 键直接打开本应用或绑定的快捷方式",
+                                    onClick = {
+                                        triggerSource = AppPrefs.SOURCE_SHORTCUT
+                                        AppPrefs.setTriggerSource(ctx, triggerSource)
+                                    }
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    "不经过铃声。vivo（OriginOS）等机型的背部轻敲可以直接打开自定义应用或快捷方式，部分机型的 AI 键也能绑定应用或快捷方式，都走这一种。",
+                                    fontSize = 12.sp,
+                                    color = summaryColor,
+                                    lineHeight = 18.sp
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            MiuixTheme.colorScheme.surfaceContainerHigh,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "打开应用跳转 · 三步",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = primary
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    LaunchStep(
+                                        index = 1,
+                                        title = "系统里绑定「打开应用」",
+                                        body = "把背部轻敲或 AI 键设为「打开应用」，选择「记账增强」。"
+                                    )
+                                    LaunchStep(
+                                        index = 2,
+                                        title = "开启下方「打开应用即触发」",
+                                        body = if (launchTrigger) "已开启：启动应用会直接执行动作并退出" else "未开启：开启前会先确认回设置页的方法并做前置检查"
+                                    )
+                                    LaunchStep(
+                                        index = 3,
+                                        title = "按一下按键验证",
+                                        body = "或点顶部「测试一次」；没反应就到「关于」页看是什么原因。"
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                SuperSwitch(
+                                    title = "打开应用即触发",
+                                    summary = if (launchTrigger) {
+                                        "启动本应用（含背部轻敲 / AI 键设为「打开记账增强」）会立即执行动作并退出；回设置请长按图标选「设置」"
+                                    } else {
+                                        "开启后，系统按键只能设成「打开应用」也能触发：启动即执行动作并自动退出"
+                                    },
+                                    checked = launchTrigger,
+                                    onCheckedChange = { checked ->
+                                        if (checked) {
+                                            showLaunchDialog = true
+                                        } else {
+                                            launchTrigger = false
+                                            AppPrefs.setLaunchTriggerEnabled(ctx, false)
+                                            Toast.makeText(ctx, "已关闭：启动应用进入设置页", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    insideMargin = DpSize(0.dp, 12.dp)
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            MiuixTheme.colorScheme.surfaceContainerHigh,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "前置检查",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = primary
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    CheckRow(
+                                        ok = !shotBlocked,
+                                        label = "动作与无障碍",
+                                        text = when {
+                                            actionMode == AppPrefs.ACTION_LINK -> "快捷指令 · 不需要无障碍"
+                                            serviceEnabled -> "分享截图 · 无障碍已开启"
+                                            else -> "分享截图 · 无障碍未开启，触发会失败"
+                                        }
+                                    )
+                                    CheckRow(
+                                        ok = when {
+                                            actionMode == AppPrefs.ACTION_LINK -> linkResolvable
+                                            targetPkg.isBlank() -> true
+                                            targetInstalled == true -> true
+                                            else -> false
+                                        },
+                                        label = "目标应用",
+                                        text = if (actionMode == AppPrefs.ACTION_LINK) {
+                                            if (linkResolvable) "可处理快捷指令：${deepLink.ifBlank { AppPrefs.DEFAULT_DEEPLINK }}"
+                                            else "未找到能处理该快捷指令的 App"
+                                        } else {
+                                            when {
+                                                targetPkg.isBlank() -> "未填写包名，触发时弹出系统分享面板"
+                                                targetInstalled == true -> "已安装 $targetPkg"
+                                                else -> "未检测到 $targetPkg"
+                                            }
+                                        }
+                                    )
+                                    CheckRow(
+                                        ok = true,
+                                        label = "回设置页",
+                                        text = "长按图标 →「设置」；或 系统设置 → 无障碍 → 记账增强 → 设置"
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                UsageBox(
+                                    steps = listOf(
+                                        "背部轻敲 / AI 键直接打开应用" to
+                                                "在系统设置里把背部轻敲或 AI 键设为「打开应用」，选择「记账增强」，然后打开上面的「打开应用即触发」。启动瞬间就会执行当前动作并退出。",
+                                        "绑定快捷方式" to
+                                                "长按桌面图标会有「立即记账」「截图记账」「快捷指令记账」「设置」四个快捷方式；系统允许绑定快捷方式时，直接把这些快捷方式绑到按键或桌面。这种用法不需要打开「打开应用即触发」。",
+                                        "回到设置页" to
+                                                "开启「打开应用即触发」后，从桌面点图标也会直接触发。要进设置页，长按图标选「设置」；找不到快捷方式时，可从 系统设置 → 无障碍 → 记账增强 → 设置 进入。",
+                                        "优点" to
+                                                "不依赖铃声状态，误触少；动作选「快捷指令」时完全不需要无障碍，应用被系统清理也能直接跳转。"
+                                    )
+                                )
+                            }
+                        }
+
+                        // ④ 执行动作
+                        Card {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("执行动作", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "两种触发方式都可以配这两种动作：捷径直达记一笔，或截屏交给记账 App 识别。",
+                                    fontSize = 12.sp,
+                                    color = summaryColor,
+                                    lineHeight = 17.sp
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                SegmentedTabs(
+                                    tabs = listOf("快捷指令", "分享截图"),
+                                    selected = if (actionMode == AppPrefs.ACTION_LINK) 0 else 1,
+                                    onSelect = { idx ->
+                                        actionMode = if (idx == 0) AppPrefs.ACTION_LINK else AppPrefs.ACTION_SHOT
+                                        AppPrefs.setActionMode(ctx, actionMode)
+                                    }
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            MiuixTheme.colorScheme.surfaceContainerHigh,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = if (actionMode == AppPrefs.ACTION_LINK) "快捷指令 · 三步" else "分享截图 · 三步",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = primary
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    if (actionMode == AppPrefs.ACTION_LINK) {
+                                        LaunchStep(
+                                            index = 1,
+                                            title = "确认快捷指令地址",
+                                            body = "默认 likejz://ai-scan 是 Like记账 的自动记账快捷指令；换用其他记账 App 时改成它提供的地址。"
+                                        )
+                                        LaunchStep(
+                                            index = 2,
+                                            title = "确认手机里装了 Like记账",
+                                            body = "下方显示「可处理快捷指令」才算打通；没装或地址写错时触发会没有反应。"
+                                        )
+                                        LaunchStep(
+                                            index = 3,
+                                            title = "点顶部「测试一次」",
+                                            body = "能直接跳到 Like记账 的自动记账页就说明配好了。整个动作不截屏，也不需要无障碍。"
+                                        )
+                                    } else {
+                                        LaunchStep(
+                                            index = 1,
+                                            title = "填好目标记账 App",
+                                            body = "默认 com.zyydxs.likejz 是 Like记账；留空则每次弹出系统分享面板，自己选 App。"
+                                        )
+                                        LaunchStep(
+                                            index = 2,
+                                            title = "开启无障碍服务",
+                                            body = if (serviceEnabled) {
+                                                "已开启：截屏接口就绪"
+                                            } else {
+                                                "到「权限」页开启；没有它无法截屏。支付、密码页面受系统保护，截不到内容。"
+                                            }
+                                        )
+                                        LaunchStep(
+                                            index = 3,
+                                            title = "调好参数并测试",
+                                            body = "延迟用来等系统音量条消失；点顶部「测试一次」会截取当前屏幕并发送给目标 App。"
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
+
+                                if (actionMode == AppPrefs.ACTION_LINK) {
+                                    Text(
+                                        "快捷指令（deep link）",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    InputField(
+                                        value = deepLink,
+                                        onValueChange = {
+                                            deepLink = it
+                                            AppPrefs.setDeepLink(ctx, it)
+                                        },
+                                        placeholder = AppPrefs.DEFAULT_DEEPLINK
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "触发后直接打开这个地址，不截屏。",
+                                            fontSize = 11.sp,
+                                            color = summaryColor,
+                                            lineHeight = 16.sp,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            "恢复默认",
+                                            fontSize = 12.sp,
+                                            color = primary,
+                                            modifier = Modifier.clickable {
+                                                deepLink = AppPrefs.DEFAULT_DEEPLINK
+                                                AppPrefs.setDeepLink(ctx, deepLink)
+                                            }
+                                        )
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "默认 likejz://ai-scan 是 Like记账 的自动记账快捷指令。其他记账 App 的地址各不相同，需查看该 App 的快捷指令/开发者说明。",
+                                        fontSize = 11.sp,
+                                        color = summaryColor,
+                                        lineHeight = 16.sp
+                                    )
+                                } else {
+                                    Text(
+                                        "目标记账 App 包名",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    InputField(
+                                        value = targetPkg,
+                                        onValueChange = {
+                                            targetPkg = it
+                                            AppPrefs.setTargetPackage(ctx, it)
+                                        },
+                                        placeholder = AppPrefs.DEFAULT_TARGET_PACKAGE
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "留空 = 每次弹出系统分享面板自己选记账 App。",
+                                            fontSize = 11.sp,
+                                            color = summaryColor,
+                                            lineHeight = 16.sp,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            "恢复默认",
+                                            fontSize = 12.sp,
+                                            color = primary,
+                                            modifier = Modifier.clickable {
+                                                targetPkg = AppPrefs.DEFAULT_TARGET_PACKAGE
+                                                AppPrefs.setTargetPackage(ctx, targetPkg)
+                                            }
+                                        )
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "默认 com.zyydxs.likejz 是 Like记账；目标 App 需要支持从外部接收图片分享（截图记账）。",
+                                        fontSize = 11.sp,
+                                        color = summaryColor,
+                                        lineHeight = 16.sp
+                                    )
+
+                                    Spacer(Modifier.height(12.dp))
+                                    HorizontalDivider(
+                                        thickness = 0.5.dp,
+                                        color = MiuixTheme.colorScheme.outline
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+
+                                    Text("动作延迟", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Spacer(Modifier.height(6.dp))
+                                    val delayOptions = listOf(0, 100, 150, 300)
+                                    SegmentedTabs(
+                                        tabs = delayOptions.map { "${it}ms" },
+                                        selected = delayOptions.indexOf(delayMs).coerceAtLeast(0),
+                                        onSelect = { idx ->
+                                            delayMs = delayOptions[idx]
+                                            AppPrefs.setDelayMs(ctx, delayMs)
+                                        }
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        "静音触发后等一小会儿再执行，避免把系统音量条截进画面；快捷方式触发不延迟。",
+                                        fontSize = 11.sp,
+                                        color = summaryColor,
+                                        lineHeight = 16.sp
+                                    )
+
+                                    Spacer(Modifier.height(12.dp))
+                                    Text("压缩长边", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Spacer(Modifier.height(6.dp))
+                                    val edgeOptions = listOf(1280, 1600, 2048)
+                                    SegmentedTabs(
+                                        tabs = edgeOptions.map { it.toString() },
+                                        selected = edgeOptions.indexOf(maxEdge).coerceAtLeast(0),
+                                        onSelect = { idx ->
+                                            maxEdge = edgeOptions[idx]
+                                            AppPrefs.setMaxEdge(ctx, maxEdge)
+                                        }
+                                    )
+
+                                    Spacer(Modifier.height(12.dp))
+                                    Text("JPEG 质量", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Spacer(Modifier.height(6.dp))
+                                    val qualityOptions = listOf(80, 85, 92)
+                                    SegmentedTabs(
+                                        tabs = qualityOptions.map { it.toString() },
+                                        selected = qualityOptions.indexOf(quality).coerceAtLeast(0),
+                                        onSelect = { idx ->
+                                            quality = qualityOptions[idx]
+                                            AppPrefs.setQuality(ctx, quality)
+                                        }
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        "长边越大、质量越高，识图越准，但发送和识别会稍慢。",
+                                        fontSize = 11.sp,
+                                        color = summaryColor,
+                                        lineHeight = 16.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        // ⑤ 常见问题
+                        Card {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("常见问题", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.height(4.dp))
+                                GuideStep(
+                                    title = "触发了但没跳转",
+                                    body = "看「关于」页的日志是否有「已发出启动请求」和 4 秒后的确认结果；再到「权限」页允许「后台弹出界面」、勿扰权限，电池设为无限制并允许自启动。"
+                                )
+                                GuideStep(
+                                    title = "轻敲没有触发",
+                                    body = "确认方式一已选中、手机当前不是静音，并开启「兼容振动触发」；防误触抑制会把音量键或控制中心操作当成手动静音。"
+                                )
+                                GuideStep(
+                                    title = "无障碍总被系统关掉",
+                                    body = "在「保活」页用 Shizuku / Root 开启后台守护；另外把应用加入最近任务锁定、电池设为无限制。"
+                                )
+                                GuideStep(
+                                    title = "开了「打开应用即触发」，进不去设置了",
+                                    body = "长按桌面上的「记账增强」图标选「设置」；或从 系统设置 → 无障碍 → 记账增强 → 设置 进入。这两个入口不会被「打开应用即触发」拦截。"
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = MiuixTheme.colorScheme.outline
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "记账增强 v1.0.5 · 包名 com.mohanli1.ledgerboost · 所有数据仅保存在本机，不申请网络权限。",
+                                    fontSize = 11.sp,
+                                    color = summaryColor,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+                    }
+
+                    // ═══════════════════════════════════════════
+                    // 2 · 保活
+                    // ═══════════════════════════════════════════
+                    2 -> {
+                        Card {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("Shizuku 后台保活", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "系统清理后台后可能关闭无障碍服务。授权 Shizuku 后可开启后台守护：每 10 秒检查一次并写回无障碍开关，服务被关掉后自动恢复。有 Root 时优先走 Root（独立于 App 进程，开机自启）。",
+                                    fontSize = 12.sp,
+                                    color = summaryColor,
+                                    lineHeight = 17.sp
+                                )
+                                Spacer(Modifier.height(10.dp))
+
+                                StatusLine(
+                                    label = "Shizuku",
+                                    value = when {
+                                        shizukuGranted -> "已授权"
+                                        shizukuAlive -> "运行中，未授权"
+                                        else -> "未运行"
+                                    },
+                                    color = when {
+                                        shizukuGranted -> OkColor
+                                        shizukuAlive -> WarnColor
+                                        else -> ErrColor
+                                    }
+                                )
+                                StatusLine(
+                                    label = "Root",
+                                    value = when (rootOk) {
+                                        true -> "已授权"
+                                        false -> "未检测到"
+                                        null -> "检测中"
+                                    },
+                                    color = when (rootOk) {
+                                        true -> OkColor
+                                        null -> GrayColor
+                                        else -> GrayColor
+                                    }
+                                )
+                                StatusLine(
+                                    label = "守护进程",
+                                    value = when {
+                                        guardRunning -> "运行中"
+                                        guardEnabled -> "未运行"
+                                        else -> "未开启"
+                                    },
+                                    color = when {
+                                        guardRunning -> OkColor
+                                        guardEnabled -> WarnColor
+                                        else -> GrayColor
+                                    }
+                                )
+
+                                Spacer(Modifier.height(12.dp))
+                                if (busy.isNotEmpty()) {
+                                    Text("$busy…", fontSize = 12.sp, color = primary)
+                                    Spacer(Modifier.height(10.dp))
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        text = "授权 Shizuku",
+                                        onClick = {
+                                            try {
+                                                if (KeepAlive.isShizukuAlive()) {
+                                                    KeepAlive.requestShizukuPermission(REQUEST_SHIZUKU)
+                                                } else {
+                                                    Toast.makeText(
+                                                        ctx,
+                                                        "Shizuku 未运行，请先启动 Shizuku",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            } catch (_: Exception) {
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Button(
+                                        text = if (guardRunning) "重启后台守护" else "开启后台守护",
+                                        onClick = { startGuard() },
+                                        submit = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Button(
+                                        text = "停止守护",
+                                        onClick = { stopGuard() },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Button(
+                                        text = "立即修复无障碍",
+                                        onClick = { repairNow() },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    "说明：守护脚本位于 /data/local/tmp/ledgerboost_guard.sh，只维护本应用自己的无障碍条目；停止守护会清理脚本与进程。Shizuku 在重启手机后需要重新激活。",
+                                    fontSize = 11.sp,
+                                    color = summaryColor,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+
+                        // 隐藏后台多任务卡片
+                        Card {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(
+                                    "后台多任务卡片",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "开启后，「记账增强」不再出现在最近任务（多任务）列表里，避免误划掉卡片把无障碍服务一起关掉。",
+                                    fontSize = 12.sp,
+                                    color = summaryColor,
+                                    lineHeight = 17.sp
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                SuperSwitch(
+                                    title = "隐藏后台多任务卡片",
+                                    summary = if (hideRecents) {
+                                        "已隐藏：多任务里看不到本应用，回设置请长按图标 →「设置」"
+                                    } else {
+                                        "开启后从最近任务列表移除本应用；对快捷方式 / 打开应用触发同样生效"
+                                    },
+                                    checked = hideRecents,
+                                    onCheckedChange = { checked ->
+                                        hideRecents = checked
+                                        AppPrefs.setHideRecentsEnabled(ctx, checked)
+                                        (ctx as? android.app.Activity)?.let { Recents.apply(it) }
+                                        Toast.makeText(
+                                            ctx,
+                                            if (checked) "已隐藏：回设置请长按图标 →「设置」" else "已恢复显示多任务卡片",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    },
+                                    insideMargin = DpSize(0.dp, 12.dp)
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            MiuixTheme.colorScheme.surfaceContainerHigh,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "隐藏后怎么回到设置页",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MiuixTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = "1. 长按桌面上的「记账增强」图标 →「设置」",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        lineHeight = 19.sp,
+                                        color = MiuixTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "2. 或 系统设置 → 无障碍 → 记账增强 → 设置",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        lineHeight = 19.sp,
+                                        color = MiuixTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // ═══════════════════════════════════════════
+                    // 3 · 关于（开源信息 + 检查更新 + 日志）
+                    // ═══════════════════════════════════════════
+                    else -> {
+                        AboutTab(
+                            events = events,
+                            onRefreshLogs = { events = LedgerAccessibilityService.getEvents() }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLaunchDialog) {
+        EnableLaunchDialog(
+            actionLabel = actionLabel,
+            switching = switchingToShortcut,
+            issues = launchIssues,
+            shotBlocked = shotBlocked,
+            onDismiss = { showLaunchDialog = false },
+            onOpenAccessibility = {
+                showLaunchDialog = false
+                openAccessibilitySettings()
+                Toast.makeText(ctx, "开启无障碍后再回来打开本开关", Toast.LENGTH_LONG).show()
+            },
+            onConfirm = { confirmEnableLaunch() }
+        )
+    }
+}
+
+@Composable
+private fun EnableLaunchDialog(
+    actionLabel: String,
+    switching: Boolean,
+    issues: List<String>,
+    shotBlocked: Boolean,
+    onDismiss: () -> Unit,
+    onOpenAccessibility: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(24.dp))
+                .padding(horizontal = 20.dp, vertical = 20.dp)
+        ) {
+            Text(
+                text = if (issues.isEmpty()) "开启「打开应用即触发」？" else "开启前请注意",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = MiuixTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "开启后，从桌面点图标或用背部轻敲 / AI 键「打开应用」启动时，会直接执行「$actionLabel」并退出，不再显示设置页。",
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
+            if (switching) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "当前选中的是方式一（静音触发），开启时会同时切换到方式二。",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = WarnColor
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        MiuixTheme.colorScheme.surfaceContainerHigh,
+                        RoundedCornerShape(16.dp)
+                    )
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = "怎么回到设置页",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "1. 长按桌面上的「记账增强」图标 →「设置」",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 21.sp,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "2. 或 系统设置 → 无障碍 → 记账增强 → 设置",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 21.sp,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+            }
+
+            if (issues.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            WarnColor.copy(alpha = 0.12f),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = "注意",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFB25E00)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    issues.forEach { issue ->
+                        Text(
+                            text = "· $issue",
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = Color(0xFF8A4A00)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PillButton(
+                    text = "取消",
+                    primary = false,
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                )
+                PillButton(
+                    text = if (issues.isEmpty()) "确认开启" else "仍要开启",
+                    primary = true,
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (shotBlocked) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "先去开启无障碍服务 →",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenAccessibility() }
+                        .padding(vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PillButton(
+    text: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .height(46.dp)
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (primary) MiuixTheme.colorScheme.primary
+                else MiuixTheme.colorScheme.surfaceContainerHigh
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = 15.sp,
+            fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (primary) Color.White else MiuixTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun MethodHeader(
+    selected: Boolean,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .border(
+                    width = 2.dp,
+                    color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.outline,
+                    shape = CircleShape
+                )
+                .padding(4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .background(MiuixTheme.colorScheme.primary, CircleShape)
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                lineHeight = 17.sp
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = if (selected) "使用中" else "点击切换",
+            fontSize = 11.sp,
+            color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+        )
+    }
+}
+
+@Composable
+private fun UsageBox(steps: List<Pair<String, String>>, title: String = "用法") {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                MiuixTheme.colorScheme.surfaceContainerHigh,
+                RoundedCornerShape(12.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text = title,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.primary
+        )
+        Spacer(Modifier.height(6.dp))
+        steps.forEachIndexed { index, (head, body) ->
+            if (index > 0) Spacer(Modifier.height(8.dp))
+            Text(
+                text = head,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = body,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
+        }
+    }
+}
+
+@Composable
+private fun SegmentedTabs(
+    tabs: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(50))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        tabs.forEachIndexed { index, title ->
+            val active = index == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (active) MiuixTheme.colorScheme.primary else Color.Transparent
+                    )
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 14.sp,
+                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                    color = if (active) Color.White else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                MiuixTheme.colorScheme.surfaceContainerHigh,
+                RoundedCornerShape(10.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        textStyle = TextStyle(
+            fontSize = 14.sp,
+            color = MiuixTheme.colorScheme.onSurface
+        ),
+        singleLine = true,
+        cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+        decorationBox = { inner ->
+            Box {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                }
+                inner()
+            }
+        }
+    )
+}
+
+@Composable
+private fun PermRow(
+    label: String,
+    text: String,
+    level: PermissionChecks.Level,
+    usage: String,
+    onClick: () -> Unit
+) {
+    val color = when (level) {
+        PermissionChecks.Level.OK -> OkColor
+        PermissionChecks.Level.WARN -> WarnColor
+        PermissionChecks.Level.BAD -> ErrColor
+        PermissionChecks.Level.NA -> GrayColor
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(text = label, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = usage,
+                fontSize = 11.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                lineHeight = 16.sp
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier
+                .size(7.dp)
+                .background(color, CircleShape)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = text,
+            fontSize = 13.sp,
+            color = color,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(Modifier.width(2.dp))
+        Text(
+            text = "›",
+            fontSize = 18.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+        )
+    }
+}
+
+@Composable
+private fun StatusLine(label: String, value: String, color: Color) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, fontSize = 14.sp, modifier = Modifier.width(76.dp))
+        Box(
+            Modifier
+                .size(7.dp)
+                .background(color, CircleShape)
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text = value,
+            fontSize = 14.sp,
+            color = color,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun LaunchStep(index: Int, title: String, body: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .background(
+                    MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = index.toString(),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.primary
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(text = title, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(1.dp))
+            Text(
+                text = body,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
+        }
+    }
+}
+
+@Composable
+private fun CheckRow(ok: Boolean, label: String, text: String) {
+    val color = if (ok) OkColor else ErrColor
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            Modifier
+                .padding(top = 5.dp)
+                .size(7.dp)
+                .background(color, CircleShape)
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.width(78.dp),
+            lineHeight = 16.sp
+        )
+        Text(
+            text = text,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            color = if (ok) MiuixTheme.colorScheme.onSurfaceVariantSummary else ErrColor,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun GuideStep(title: String, body: String) {
+    Column(Modifier.padding(vertical = 6.dp)) {
+        Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = body,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+        )
+    }
+}
+
+private fun openAppDetails(ctx: Context) {
+    try {
+        ctx.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:${ctx.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (_: Exception) {
+    }
+}
+
+private fun requestIgnoreBatteryOptimization(ctx: Context) {
+    try {
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
+            Toast.makeText(ctx, "已忽略电池优化", Toast.LENGTH_SHORT).show()
+            return
+        }
+        ctx.startActivity(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                .setData(Uri.parse("package:${ctx.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (_: Exception) {
+        try {
+            ctx.startActivity(
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+        }
+    }
+}

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 动态快捷方式图标：浅薄荷底 + 渐变闪电 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M31,6 H77 A25,25 0 0 1 102,31 V77 A25,25 0 0 1 77,102 H31 A25,25 0 0 1 6,77 V31 A25,25 0 0 1 31,6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="108"
+                android:endY="108"
+                android:startColor="#FFE8F7F4"
+                android:endColor="#FFD7F2EC" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M55.9,27.6 L43.9,57.8 L60.7,57.8 L51.1,80.4 L67.9,48.2 L51.1,48.2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="43"
+                android:startY="27"
+                android:endX="68"
+                android:endY="81"
+                android:startColor="#FF26D6B6"
+                android:endColor="#FF1F8FB4" />
+        </aapt:attr>
+    </path>
+</vector>
