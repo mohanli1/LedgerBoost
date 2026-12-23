@@ -66,7 +66,8 @@ class LedgerAccessibilityService : AccessibilityService() {
         private val SYSTEM_UI_PACKAGES = setOf(
             "com.android.systemui",
             "com.miui.securitycenter",
-            "com.miui.powerkeeper"
+            "com.miui.powerkeeper",
+            "com.android.settings"
         )
 
         /** 服务实例是否存活 */
@@ -146,6 +147,9 @@ class LedgerAccessibilityService : AccessibilityService() {
 
     /** 是否是本服务自己还原铃声引起的广播 */
     private var isSelfReverting = false
+
+    /** 自己还原铃声时设回的目标模式；只有收到同一个模式的广播才算“自还原” */
+    private var restoreTargetMode = -1
 
     private var lastTriggerAt = 0L
 
@@ -345,18 +349,30 @@ class LedgerAccessibilityService : AccessibilityService() {
                     return
                 }
 
-                // ② 本服务自己还原铃声引起的 → 丢弃一次
+                // ② 本服务自己还原铃声引起的 → 丢弃（按目标模式匹配，避免把下一次轻敲误当还原）
                 if (isSelfReverting) {
                     isSelfReverting = false
-                    lastRingerMode = newMode
-                    return
+                    if (newMode == restoreTargetMode) {
+                        lastRingerMode = newMode
+                        return
+                    }
+                    // 模式与自己设回的目标不同 → 是真实变化（例如又轻敲了一次），继续向下判断
                 }
 
-                // ③ 只认「变成静音」；兼容模式下「变成振动」也算触发
+                // ③ 触发条件：
+                //   · 变成静音；
+                //   · 兼容模式下变成振动也算；
+                //   · 小米背部轻敲「静音」是切换式：手机本来就是静音/振动时，再轻敲会切回响铃，
+                //     这种「静音/振动 → 响铃」也当作一次触发（之后再把铃声设回静音/振动）。
+                val wasMuted = lastRingerMode == AudioManager.RINGER_MODE_SILENT ||
+                        (lastRingerMode == AudioManager.RINGER_MODE_VIBRATE &&
+                                AppPrefs.isVibrateCompatEnabled(context))
                 val isSilent = newMode == AudioManager.RINGER_MODE_SILENT
                 val isVibrate = newMode == AudioManager.RINGER_MODE_VIBRATE &&
                         AppPrefs.isVibrateCompatEnabled(context)
-                if (!isSilent && !isVibrate) {
+                val isBackToNormal = newMode == AudioManager.RINGER_MODE_NORMAL && wasMuted &&
+                        AppPrefs.isReverseTriggerEnabled(context)
+                if (!isSilent && !isVibrate && !isBackToNormal) {
                     lastRingerMode = newMode
                     return
                 }
@@ -384,15 +400,22 @@ class LedgerAccessibilityService : AccessibilityService() {
                     return
                 }
 
-                // ⑥ 触发：还原铃声 → 延迟执行当前动作
+                // ⑥ 触发：把铃声还原到触发前的模式 → 延迟执行当前动作
                 lastTriggerAt = now
-                val restoreTo = if (lastRingerMode == AudioManager.RINGER_MODE_SILENT) {
-                    AudioManager.RINGER_MODE_NORMAL
+                if (isBackToNormal) {
+                    // 长期静音/振动下轻敲（小米 toggle 切回响铃）：触发后设回静音/振动
+                    val restoreTo = lastRingerMode
+                    addEvent("触发（静音触发 · 静音/振动下轻敲），还原为 ${modeName(restoreTo)}")
+                    restoreRingerMode(restoreTo)
                 } else {
-                    lastRingerMode
+                    val restoreTo = if (lastRingerMode == AudioManager.RINGER_MODE_SILENT) {
+                        AudioManager.RINGER_MODE_NORMAL
+                    } else {
+                        lastRingerMode
+                    }
+                    addEvent("触发（静音触发），还原为 ${modeName(restoreTo)}")
+                    restoreRingerMode(restoreTo)
                 }
-                addEvent("触发（静音触发），还原为 ${modeName(restoreTo)}")
-                restoreRingerMode(restoreTo)
                 lastRingerMode = audioManager.ringerMode
 
                 handleTrigger(
@@ -424,13 +447,17 @@ class LedgerAccessibilityService : AccessibilityService() {
     /** 还原铃声；没有勿扰权限时 setRingerMode 会抛 SecurityException */
     private fun restoreRingerMode(mode: Int) {
         isSelfReverting = true
+        restoreTargetMode = mode
         try {
             audioManager.ringerMode = mode
             addEvent("铃声已还原为 ${modeName(mode)}")
-            // 兜底：若铃声模式没变、系统没有回调广播，400ms 后自动清除标记
-            mainHandler.postDelayed({ isSelfReverting = false }, 400L)
+            // 兜底：若铃声模式没变、系统没有回调广播，1500ms 后自动清除标记
+            mainHandler.postDelayed({
+                if (restoreTargetMode == mode) isSelfReverting = false
+            }, 1500L)
         } catch (e: Exception) {
             isSelfReverting = false
+            restoreTargetMode = -1
             addEvent("还原铃声失败: ${e.javaClass.simpleName} ${e.message}（需授予勿扰权限）")
         }
     }

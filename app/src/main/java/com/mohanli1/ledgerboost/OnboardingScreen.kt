@@ -1008,7 +1008,7 @@ private fun StepFinish(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "本方式始终需要无障碍服务与勿扰权限；轻敲前手机不能已经是静音。",
+                        text = "本方式始终需要无障碍服务与勿扰权限；轻敲会切换铃声模式并在触发后自动还原，长期静音/振动下也能轻敲触发。",
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
                         color = summaryColor

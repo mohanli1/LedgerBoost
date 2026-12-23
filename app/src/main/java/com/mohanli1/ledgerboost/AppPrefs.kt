@@ -26,6 +26,7 @@ object AppPrefs {
     private const val KEY_LAUNCH_TRIGGER = "launch_trigger"
     private const val KEY_VIBRATE_COMPAT = "vibrate_compat"
     private const val KEY_MANUAL_GUARD = "manual_guard"
+    private const val KEY_REVERSE_TRIGGER = "reverse_trigger"
     private const val KEY_DELAY_MS = "screenshot_delay_ms"
     private const val KEY_MAX_EDGE = "max_long_edge"
     private const val KEY_QUALITY = "jpeg_quality"
@@ -79,6 +80,14 @@ object AppPrefs {
 
     fun setManualGuardEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_MANUAL_GUARD, enabled).apply()
+    }
+
+    // ── 静音/振动下轻敲也触发：小米背部轻敲「静音」是切换式，已静音时再敲会切回响铃 ──
+    fun isReverseTriggerEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_REVERSE_TRIGGER, true)
+
+    fun setReverseTriggerEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_REVERSE_TRIGGER, enabled).apply()
     }
 
     // ── 动作延迟：等系统音量条消失，避免截进系统弹窗 ──
@@ -157,7 +166,8 @@ object AppPrefs {
         val act = if (getActionMode(context) == ACTION_LINK) "快捷指令" else "分享截图"
         val link = getDeepLink(context).trim().ifBlank { DEFAULT_DEEPLINK }
         val pkg = getTargetPackage(context).trim().ifBlank { "留空（系统选择）" }
-        return "设置：触发方式=$src，动作=$act，快捷指令=$link，目标包名=$pkg"
+        val reverse = if (isReverseTriggerEnabled(context)) "开" else "关"
+        return "设置：触发方式=$src，动作=$act，快捷指令=$link，目标包名=$pkg，静音下轻敲=$reverse"
     }
 
     // ── 首次启动引导 ──

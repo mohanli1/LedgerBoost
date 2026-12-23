@@ -89,6 +89,7 @@ fun HomeScreen() {
     var actionMode by remember { mutableStateOf(AppPrefs.getActionMode(ctx)) }
     var vibrateCompat by remember { mutableStateOf(AppPrefs.isVibrateCompatEnabled(ctx)) }
     var manualGuard by remember { mutableStateOf(AppPrefs.isManualGuardEnabled(ctx)) }
+    var reverseTrigger by remember { mutableStateOf(AppPrefs.isReverseTriggerEnabled(ctx)) }
     var delayMs by remember { mutableStateOf(AppPrefs.getDelayMs(ctx)) }
     var maxEdge by remember { mutableStateOf(AppPrefs.getMaxEdge(ctx)) }
     var quality by remember { mutableStateOf(AppPrefs.getQuality(ctx)) }
@@ -736,7 +737,7 @@ fun HomeScreen() {
                                     LaunchStep(
                                         index = 3,
                                         title = "轻敲两下验证",
-                                        body = "轻敲前手机不能已经是静音；也可以点顶部「测试一次」，没反应就到「关于」页看日志。"
+                                        body = "轻敲会切换铃声模式，触发后自动还原；长期静音/振动下也能轻敲触发。没反应就到「关于」页看日志。"
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
@@ -760,6 +761,16 @@ fun HomeScreen() {
                                     },
                                     insideMargin = DpSize(0.dp, 12.dp)
                                 )
+                                SuperSwitch(
+                                    title = "静音/振动下轻敲也触发",
+                                    summary = "小米背部轻敲「静音」是切换式：已静音或振动时再敲会切回响铃。开启后这种变化也触发动作，并自动设回原来的静音/振动",
+                                    checked = reverseTrigger,
+                                    onCheckedChange = {
+                                        reverseTrigger = it
+                                        AppPrefs.setReverseTriggerEnabled(ctx, it)
+                                    },
+                                    insideMargin = DpSize(0.dp, 12.dp)
+                                )
                                 Spacer(Modifier.height(6.dp))
                                 UsageBox(
                                     title = "机型设置与前提",
@@ -771,7 +782,7 @@ fun HomeScreen() {
                                         "其他机型" to
                                                 "任何能把背部轻敲、侧边栏或通知栏磁贴映射为「静音」的手机都能用。没有这类操作的机型请用方式二。",
                                         "前提" to
-                                                "轻敲前手机不能已经是静音，否则铃声状态不变，不会触发。本方式始终需要开启无障碍。"
+                                                "轻敲会切换铃声模式，触发后自动还原为敲之前的状态；开启「静音/振动下轻敲也触发」后，长期静音或振动时轻敲同样有效。本方式始终需要开启无障碍。"
                                     )
                                 )
                             }
