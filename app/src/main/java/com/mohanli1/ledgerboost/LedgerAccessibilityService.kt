@@ -133,12 +133,6 @@ class LedgerAccessibilityService : AccessibilityService() {
             return true
         }
 
-        /** 从 Activity 直接发出深链启动请求后，交给服务做跳转确认与兜底 */
-        fun verifyExternalLaunch(link: String, expectedPkg: String?) {
-            val svc = instance ?: return
-            svc.mainHandler.post { svc.scheduleDeepLinkVerify(link, expectedPkg) }
-        }
-
         private fun actionName(action: String): String =
             if (action == AppPrefs.ACTION_LINK) "快捷指令" else "截屏分享"
     }
@@ -480,26 +474,9 @@ class LedgerAccessibilityService : AccessibilityService() {
         }
 
         val expected = ActionLauncher.handlerPackage(this, link)
+        addEvent(ActionLauncher.intentLine(this, link))
 
-        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-        addEvent(
-            "环境：本服务=${if (isRunning) "运行中" else "未连接"}，" +
-                    "电池无限制=${if (pm?.isIgnoringBatteryOptimizations(packageName) == true) "是" else "否"}，" +
-                    "后台弹出=${PermissionChecks.backgroundPopup(this).text}，" +
-                    "Like记账无障碍开关=${if (ActionLauncher.isAccessibilityServiceEnabled(this, ActionLauncher.LIKEJZ_PACKAGE)) "已开" else "未开"}"
-        )
-
-        // Like记账 的 likejz://ai-scan 只是跳板，真正识屏靠它自己的「自动记账」无障碍服务弹悬浮窗。
-        // 没开时它只会闪退并弹一个容易被系统吞掉的 Toast，看起来就是「没反应」，这里直接给出明确提示。
-        if (expected == ActionLauncher.LIKEJZ_PACKAGE &&
-            !ActionLauncher.isAccessibilityServiceEnabled(this, ActionLauncher.LIKEJZ_PACKAGE)
-        ) {
-            addEvent("Like记账 的「Like记账 · 自动记账」无障碍未开启，AI 一键识屏不会生效；已打开 Like记账")
-            toast("请先在 Like记账 开启「自动记账」无障碍并配置 AI 模型")
-            ActionLauncher.openMainApp(this, ActionLauncher.LIKEJZ_PACKAGE)
-            return
-        }
-
+        // 只打开保存的指令，不做无障碍检测、改开主界面等额外跳转
         val err = ActionLauncher.openLink(this, link)
         if (err != null) {
             addEvent("快捷指令跳转失败：$err")
@@ -514,11 +491,10 @@ class LedgerAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * 深链跳转确认：
-     *  - Like记账 的 likejz://ai-scan 只是跳板，真正识屏是它自己的「自动记账」无障碍服务
-     *    在当前界面上弹悬浮窗，不会切到 Like记账前台，所以只检查有没有 Like记账 的窗口事件，
-     *    检测不到也不自动打开主界面，避免打断正在进行的识屏。
-     *  - 其他自定义目标 App 仍按「是否切到目标前台」判断，4 秒兜底打开主界面。
+     * 跳转结果确认（只记录日志，不会再自动打开任何界面）：
+     *  - Like记账 的 likejz://ai-scan 只是透明跳板，真正识屏靠它自己的无障碍服务弹悬浮窗；
+     *    这里根据窗口/Toast 事件记录真实结果。
+     *  - 其他指令：4 秒后记录目标是否到达前台。
      */
     private var linkVerifySeq = 0
 
@@ -563,14 +539,7 @@ class LedgerAccessibilityService : AccessibilityService() {
             return
         }
 
-        mainHandler.postDelayed({
-            if (seq != linkVerifySeq) return@postDelayed
-            if (lastForegroundPkg == target) return@postDelayed
-            if (ActionLauncher.openMainApp(this, target)) {
-                addEvent("快捷指令入口未生效，已改为打开 $target 主界面")
-            }
-        }, 4000L)
-
+        // 其他指令：只做 4 秒后的到达确认日志，不自动改开任何界面
         mainHandler.postDelayed({
             if (seq != linkVerifySeq) return@postDelayed
             val current = lastForegroundPkg
@@ -582,7 +551,7 @@ class LedgerAccessibilityService : AccessibilityService() {
                             "请允许「后台弹出界面 / 关联启动」权限，或确认目标 App 支持该入口（$link）"
                 )
             }
-        }, 6000L)
+        }, 4000L)
     }
 
     // ═══════════════════════════════════════════════════════════

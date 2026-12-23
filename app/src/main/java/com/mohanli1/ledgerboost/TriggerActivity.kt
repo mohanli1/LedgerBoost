@@ -31,7 +31,15 @@ class TriggerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        EventLog.init(applicationContext)
         val override = intent?.getStringExtra(EXTRA_ACTION)
+        // 记录是谁、用哪个动作拉起入口，便于识别桌面上残留的旧快捷方式
+        val caller = try {
+            callingActivity?.packageName ?: callingPackage
+        } catch (_: Exception) {
+            null
+        }
+        EventLog.add("入口：快捷方式（动作=${override ?: "auto"}，调用方=${caller ?: "未知"}）")
         TriggerRouter.execute(
             context = this,
             override = override,

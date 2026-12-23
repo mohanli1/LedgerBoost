@@ -7,43 +7,50 @@ import android.net.Uri
 import android.content.pm.PackageManager
 
 /**
- * 快捷指令跳转：不依赖无障碍服务，Activity 与无障碍服务共用。
+ * 跳转只做两件事：
+ *  1. 快捷指令模式：按保存的指令地址打开 deep link；
+ *  2. 分享截图模式：按保存的目标包名发送截图（留空则弹系统选择器）。
+ * 不做任何自动改道、兜底打开主页或按其它设置推断目标的行为。
  */
 object ActionLauncher {
 
     const val LIKEJZ_PACKAGE = "com.zyydxs.likejz"
 
     /**
-     * 构造打开 deep link 的 Intent。
-     * 只依据已保存的快捷指令地址：
-     *  - likejz:// 是 Like记账 的专用协议，显式交给 Like记账，避免被同样注册该 scheme 的应用抢走；
-     *  - 其他地址完全交给系统按地址匹配，不再受「截图目标包名」影响。
+     * 构造打开已保存指令的 Intent。
+     * likejz:// 是 Like记账 的专用协议，显式指定它的包名，避免系统把指令交给同样注册了
+     * 该协议的其他应用（例如蜜蜂记账）；其他指令原样交给系统按地址匹配。
      */
-    private fun buildViewIntent(context: Context, raw: String): Intent {
+    fun buildLinkIntent(raw: String): Intent {
         val link = raw.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK }
         val uri = Uri.parse(link)
-        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+        return Intent(Intent.ACTION_VIEW, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        if (uri.scheme.equals("likejz", ignoreCase = true) &&
-            isPackageInstalled(context, LIKEJZ_PACKAGE)
-        ) {
-            val probe = Intent(Intent.ACTION_VIEW, uri).setPackage(LIKEJZ_PACKAGE)
-            if (probe.resolveActivity(context.packageManager) != null) {
-                intent.setPackage(LIKEJZ_PACKAGE)
+            if (uri.scheme.equals("likejz", ignoreCase = true)) {
+                setPackage(LIKEJZ_PACKAGE)
             }
         }
-        return intent
     }
 
-    /** 打开 deep link；成功返回 null，失败返回错误描述 */
+    /** 打开已保存的指令；成功返回 null，失败返回错误描述 */
     fun openLink(context: Context, raw: String): String? {
         val link = raw.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK }
-        val intent = buildViewIntent(context, link)
-        return try {
-            if (intent.resolveActivity(context.packageManager) == null) {
-                return "没有 App 能处理 $link"
+        val intent = buildLinkIntent(link)
+        val resolved = try {
+            intent.resolveActivity(context.packageManager)
+        } catch (_: Exception) {
+            null
+        }
+        if (resolved == null) {
+            return if (Uri.parse(link).scheme.equals("likejz", ignoreCase = true) &&
+                !isPackageInstalled(context, LIKEJZ_PACKAGE)
+            ) {
+                "未安装 Like记账（$LIKEJZ_PACKAGE）"
+            } else {
+                "没有 App 能处理 $link"
             }
+        }
+        return try {
             context.startActivity(intent)
             null
         } catch (e: ActivityNotFoundException) {
@@ -53,13 +60,23 @@ object ActionLauncher {
         }
     }
 
-    /** 当前快捷指令实际会被交给哪个包（用于日志与界面显示） */
+    /** 当前指令实际会被交给哪个包（仅用于界面显示与日志） */
     fun handlerPackage(context: Context, raw: String): String? {
         return try {
-            buildViewIntent(context, raw).resolveActivity(context.packageManager)?.packageName
+            buildLinkIntent(raw).resolveActivity(context.packageManager)?.packageName
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** 日志用：完整描述这次要发出的 Intent */
+    fun intentLine(context: Context, raw: String): String {
+        val link = raw.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK }
+        val pkg = buildLinkIntent(link).`package`
+        val resolved = handlerPackage(context, link)
+        return "Intent：ACTION_VIEW $link" +
+                "，指定包名=${pkg ?: "无"}" +
+                "，系统解析=${resolved ?: "无"}"
     }
 
     /** 包名对应的应用名（未安装返回 null） */
@@ -84,7 +101,7 @@ object ActionLauncher {
     /** 当前动作的最终导向（日志 / 界面生效提示共用） */
     fun directionLine(context: Context): String {
         return if (AppPrefs.getActionMode(context) == AppPrefs.ACTION_LINK) {
-            "导向：" + describeLink(context, AppPrefs.getDeepLink(context))
+            "导向：快捷指令 " + describeLink(context, AppPrefs.getDeepLink(context))
         } else {
             val pkg = AppPrefs.getTargetPackage(context).trim()
             if (pkg.isEmpty()) {
@@ -96,25 +113,23 @@ object ActionLauncher {
         }
     }
 
-    /** 是否存在能处理该快捷指令的 Activity（用于开启前检查） */
+    /** 是否存在能处理该快捷指令的 Activity（用于界面状态检查） */
     fun canOpenLink(context: Context, raw: String): Boolean {
-        val link = raw.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK }
         return try {
-            buildViewIntent(context, link).resolveActivity(context.packageManager) != null
+            buildLinkIntent(raw).resolveActivity(context.packageManager) != null
         } catch (_: Exception) {
             false
         }
     }
 
-    /** 快捷指令是否指向 Like记账（它的「AI 一键识屏」依赖自身无障碍服务弹悬浮窗） */
+    /** 快捷指令是否指向 Like记账（界面用来提示它的无障碍/AI 模型前置条件） */
     fun isLikeJzLink(context: Context, raw: String): Boolean {
         val link = raw.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK }
-        val resolved = handlerPackage(context, link)
-        if (resolved != null) return resolved == LIKEJZ_PACKAGE
-        return Uri.parse(link).scheme.equals("likejz", ignoreCase = true)
+        if (Uri.parse(link).scheme.equals("likejz", ignoreCase = true)) return true
+        return handlerPackage(context, link) == LIKEJZ_PACKAGE
     }
 
-    /** 目标 App 的无障碍服务是否已在系统设置里启用（Like记账 的组件是「Like记账 · 自动记账」） */
+    /** 目标 App 的无障碍服务是否已在系统设置里启用（仅用于提示） */
     fun isAccessibilityServiceEnabled(context: Context, pkg: String): Boolean {
         if (pkg.isBlank()) return false
         try {
@@ -138,19 +153,6 @@ object ActionLauncher {
         } catch (_: Exception) {
         }
         return false
-    }
-
-    /** 打开目标 App 的主界面（例如被拉起后没有响应时，引导用户去 App 内检查设置） */
-    fun openMainApp(context: Context, pkg: String): Boolean {
-        if (pkg.isBlank()) return false
-        return try {
-            val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-            true
-        } catch (_: Exception) {
-            false
-        }
     }
 
     /** 目标包是否已安装（未声明的包名在 Android 11+ 下可能查询不到） */

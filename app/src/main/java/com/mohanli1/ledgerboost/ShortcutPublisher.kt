@@ -42,6 +42,11 @@ object ShortcutPublisher {
                 )
             )
             sm.setDynamicShortcuts(list)
+            // 同步刷新已固定到桌面的快捷方式，避免桌面上残留旧版本入口的额外参数或动作
+            try {
+                sm.updateShortcuts(list)
+            } catch (_: Throwable) {
+            }
         } catch (_: Throwable) {
         }
     }
