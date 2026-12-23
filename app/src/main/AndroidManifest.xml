@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 通知栏保活（无需 Shizuku） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- 仅用于检查更新 / 下载安装包（访问 Gitee / GitHub Releases），不上传任何数据 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- App 内下载更新后调起系统安装器 -->
@@ -62,6 +66,15 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/ledger_accessibility_service" />
+        </service>
+
+        <service
+            android:name=".KeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the ledger shortcut trigger and accessibility service responsive for users without Shizuku." />
         </service>
 
         <receiver

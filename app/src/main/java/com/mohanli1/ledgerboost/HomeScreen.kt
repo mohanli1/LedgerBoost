@@ -1,15 +1,20 @@
 package com.mohanli1.ledgerboost
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -87,10 +93,34 @@ fun HomeScreen() {
     var maxEdge by remember { mutableStateOf(AppPrefs.getMaxEdge(ctx)) }
     var quality by remember { mutableStateOf(AppPrefs.getQuality(ctx)) }
     var deepLink by remember { mutableStateOf(AppPrefs.getDeepLink(ctx)) }
+    var appliedDeepLink by remember { mutableStateOf(AppPrefs.getDeepLink(ctx)) }
     var targetPkg by remember { mutableStateOf(AppPrefs.getTargetPackage(ctx)) }
     var appliedTargetPkg by remember { mutableStateOf(AppPrefs.getTargetPackage(ctx)) }
     var launchTrigger by remember { mutableStateOf(AppPrefs.isLaunchTriggerEnabled(ctx)) }
     var hideRecents by remember { mutableStateOf(AppPrefs.isHideRecentsEnabled(ctx)) }
+    var notifyKeepAlive by remember { mutableStateOf(AppPrefs.isNotifyKeepAliveEnabled(ctx)) }
+
+    fun applyNotifyKeepAlive(on: Boolean) {
+        notifyKeepAlive = on
+        AppPrefs.setNotifyKeepAlive(ctx, on)
+        if (on) {
+            KeepAliveService.start(ctx)
+            LedgerAccessibilityService.addEvent("已开启通知栏保活（前台服务，无需 Shizuku）")
+        } else {
+            KeepAliveService.stop(ctx)
+            LedgerAccessibilityService.addEvent("已关闭通知栏保活")
+        }
+    }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            applyNotifyKeepAlive(true)
+        } else {
+            Toast.makeText(ctx, "需要通知权限才能在通知栏常驻保活", Toast.LENGTH_LONG).show()
+        }
+    }
 
     // 运行状态
     var tab by remember { mutableStateOf(0) }
@@ -120,9 +150,14 @@ fun HomeScreen() {
 
     // 每秒刷新服务状态、权限与日志
     LaunchedEffect(Unit) {
+        if (AppPrefs.isNotifyKeepAliveEnabled(ctx)) KeepAliveService.start(ctx)
         while (true) {
             serviceEnabled = LedgerAccessibilityService.isServiceEnabled(ctx)
             events = LedgerAccessibilityService.getEvents()
+            // 每次回到前台 / 配置被修改后，都从存储刷新生效值
+            appliedDeepLink = AppPrefs.getDeepLink(ctx)
+            appliedTargetPkg = AppPrefs.getTargetPackage(ctx)
+            notifyKeepAlive = AppPrefs.isNotifyKeepAliveEnabled(ctx)
             val snapshot = withContext(Dispatchers.IO) {
                 Triple(
                     PermissionChecks.backgroundPopup(ctx),
@@ -320,13 +355,13 @@ fun HomeScreen() {
 
     // 打开应用跳转的前置检查（随配置变化自动重算）
     val linkResolvable = if (actionMode == AppPrefs.ACTION_LINK) {
-        ActionLauncher.canOpenLink(ctx, deepLink)
+        ActionLauncher.canOpenLink(ctx, appliedDeepLink)
     } else true
     val targetInstalled: Boolean? = if (actionMode == AppPrefs.ACTION_SHOT && appliedTargetPkg.isNotBlank()) {
         ActionLauncher.isPackageInstalled(ctx, appliedTargetPkg)
     } else null
     val shotBlocked = actionMode == AppPrefs.ACTION_SHOT && !serviceEnabled
-    val linkIsLikeJz = actionMode == AppPrefs.ACTION_LINK && ActionLauncher.isLikeJzLink(ctx, deepLink)
+    val linkIsLikeJz = actionMode == AppPrefs.ACTION_LINK && ActionLauncher.isLikeJzLink(ctx, appliedDeepLink)
 
     val launchIssues = buildList {
         if (shotBlocked) {
@@ -344,6 +379,27 @@ fun HomeScreen() {
     }
     val switchingToShortcut = triggerSource != AppPrefs.SOURCE_SHORTCUT
 
+    fun applyDeepLink() {
+        val link = deepLink.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK }
+        if (!Regex("^[A-Za-z][A-Za-z0-9+.-]*://.+").matches(link)) {
+            Toast.makeText(ctx, "快捷指令格式不正确，例如 likejz://ai-scan", Toast.LENGTH_LONG).show()
+            return
+        }
+        deepLink = link
+        AppPrefs.setDeepLink(ctx, link)
+        appliedDeepLink = link
+        val resolved = ActionLauncher.handlerPackage(ctx, link)
+        val msg = if (resolved == null) {
+            "已保存快捷指令：$link（未找到能处理它的应用）"
+        } else {
+            "已切换快捷指令：$link → $resolved"
+        }
+        LedgerAccessibilityService.addEvent(msg)
+        LedgerAccessibilityService.addEvent(AppPrefs.settingsLine(ctx))
+        LedgerAccessibilityService.addEvent(ActionLauncher.directionLine(ctx))
+        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+    }
+
     fun applyTargetPkg() {
         val pkg = targetPkg.trim()
         if (pkg.isNotEmpty() &&
@@ -356,11 +412,13 @@ fun HomeScreen() {
         AppPrefs.setTargetPackage(ctx, pkg)
         appliedTargetPkg = pkg
         val msg = when {
-            pkg.isEmpty() -> "已保存：目标包名留空，触发的快捷指令由系统匹配"
+            pkg.isEmpty() -> "已保存：目标包名留空，截图后弹出系统分享面板"
             ActionLauncher.isPackageInstalled(ctx, pkg) -> "已切换目标应用：$pkg"
             else -> "已保存包名，但未检测到该应用：$pkg"
         }
         LedgerAccessibilityService.addEvent(msg)
+        LedgerAccessibilityService.addEvent(AppPrefs.settingsLine(ctx))
+        LedgerAccessibilityService.addEvent(ActionLauncher.directionLine(ctx))
         Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
     }
 
@@ -826,7 +884,7 @@ fun HomeScreen() {
                                         },
                                         label = "目标应用",
                                         text = if (actionMode == AppPrefs.ACTION_LINK) {
-                                            if (linkResolvable) "可处理快捷指令：${deepLink.ifBlank { AppPrefs.DEFAULT_DEEPLINK }}"
+                                            if (linkResolvable) "可处理快捷指令：${appliedDeepLink.ifBlank { AppPrefs.DEFAULT_DEEPLINK }}"
                                             else "未找到能处理该快捷指令的 App"
                                         } else {
                                             when {
@@ -1020,18 +1078,22 @@ fun HomeScreen() {
                                         fontWeight = FontWeight.Medium
                                     )
                                     Spacer(Modifier.height(6.dp))
-                                    InputField(
-                                        value = deepLink,
-                                        onValueChange = {
-                                            deepLink = it
-                                            AppPrefs.setDeepLink(ctx, it)
-                                        },
-                                        placeholder = AppPrefs.DEFAULT_DEEPLINK
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        InputField(
+                                            value = deepLink,
+                                            onValueChange = { deepLink = it },
+                                            placeholder = AppPrefs.DEFAULT_DEEPLINK,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        SmallButton(text = "确定", primary = true, onClick = { applyDeepLink() })
+                                    }
                                     Spacer(Modifier.height(6.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            "触发后直接打开这个地址，不截屏。",
+                                            "改完点「确定」才会切换；触发后直接打开这个地址，不截屏。",
                                             fontSize = 11.sp,
                                             color = summaryColor,
                                             lineHeight = 16.sp,
@@ -1043,60 +1105,27 @@ fun HomeScreen() {
                                             color = primary,
                                             modifier = Modifier.clickable {
                                                 deepLink = AppPrefs.DEFAULT_DEEPLINK
-                                                AppPrefs.setDeepLink(ctx, deepLink)
+                                                applyDeepLink()
                                             }
                                         )
                                     }
                                     Spacer(Modifier.height(4.dp))
+                                    val linkDirty = deepLink.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK } != appliedDeepLink
                                     Text(
-                                        "支持任意记账软件的快捷指令：默认 likejz://ai-scan 对应 Like记账，其他软件的地址各不相同，需查看其快捷指令 / 开发者说明。",
+                                        text = "当前生效：" + ActionLauncher.describeLink(ctx, appliedDeepLink) +
+                                                if (linkDirty) "（输入框有未保存修改）" else "",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        lineHeight = 18.sp,
+                                        color = if (linkResolvable) primary else ErrColor
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "默认 likejz://ai-scan 只交给 Like记账；其他软件换成它提供的地址即可，是否跳转与「分享截图」的目标包名无关。",
                                         fontSize = 11.sp,
                                         color = summaryColor,
                                         lineHeight = 16.sp
                                     )
-                                    Spacer(Modifier.height(12.dp))
-                                    HorizontalDivider(
-                                        thickness = 0.5.dp,
-                                        color = MiuixTheme.colorScheme.outline
-                                    )
-                                    Spacer(Modifier.height(12.dp))
-                                    Text(
-                                        "目标应用包名（可选）",
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        InputField(
-                                            value = targetPkg,
-                                            onValueChange = { targetPkg = it },
-                                            placeholder = AppPrefs.DEFAULT_TARGET_PACKAGE,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        SmallButton(text = "确定", primary = true, onClick = { applyTargetPkg() })
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            "填了包名就只把这个快捷指令发给该应用，换记账软件时改包名 + 快捷指令地址后点「确定」生效；留空则按地址由系统匹配。",
-                                            fontSize = 11.sp,
-                                            color = summaryColor,
-                                            lineHeight = 16.sp,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(
-                                            "恢复默认",
-                                            fontSize = 12.sp,
-                                            color = primary,
-                                            modifier = Modifier.clickable {
-                                                targetPkg = AppPrefs.DEFAULT_TARGET_PACKAGE
-                                                applyTargetPkg()
-                                            }
-                                        )
-                                    }
                                 } else {
                                     Text(
                                         "目标记账 App 包名",
@@ -1135,6 +1164,18 @@ fun HomeScreen() {
                                             }
                                         )
                                     }
+                                    Spacer(Modifier.height(4.dp))
+                                    val pkgDirty = targetPkg.trim() != appliedTargetPkg
+                                    Text(
+                                        text = "当前生效：" + (
+                                                if (appliedTargetPkg.isBlank()) "系统分享面板"
+                                                else appliedTargetPkg + (ActionLauncher.appLabel(ctx, appliedTargetPkg)?.let { "（$it）" } ?: "（未安装）")
+                                                ) + if (pkgDirty) "（输入框有未保存修改）" else "",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        lineHeight = 18.sp,
+                                        color = if (targetInstalled == false) ErrColor else primary
+                                    )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         "默认 com.zyydxs.likejz 对应 Like记账；目标记账软件需支持从外部接收图片分享（截图记账）。",
@@ -1237,7 +1278,7 @@ fun HomeScreen() {
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "记账增强 v1.2.2 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
+                                    "记账增强 v1.2.3 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 16.sp
@@ -1352,6 +1393,40 @@ fun HomeScreen() {
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 16.sp
+                                )
+                            }
+                        }
+
+                        // 通知栏保活（无需 Shizuku）
+                        Card {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("通知栏保活（无需 Shizuku）", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "开启后通知栏会常驻一条「记账增强正在后台运行」的通知，用前台服务提高进程优先级，降低被系统清理的概率。它只保活记账增强自身，Like记账 的「自动记账」无障碍仍需配合电池 / 自启动设置。",
+                                    fontSize = 12.sp,
+                                    color = summaryColor,
+                                    lineHeight = 17.sp
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                SuperSwitch(
+                                    title = "常驻通知栏保活",
+                                    summary = if (notifyKeepAlive) "已开启：通知栏常驻运行通知" else "未开启",
+                                    checked = notifyKeepAlive,
+                                    onCheckedChange = { checked ->
+                                        if (!checked) {
+                                            applyNotifyKeepAlive(false)
+                                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            ContextCompat.checkSelfPermission(
+                                                ctx,
+                                                Manifest.permission.POST_NOTIFICATIONS
+                                            ) != PackageManager.PERMISSION_GRANTED
+                                        ) {
+                                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            applyNotifyKeepAlive(true)
+                                        }
+                                    }
                                 )
                             }
                         }

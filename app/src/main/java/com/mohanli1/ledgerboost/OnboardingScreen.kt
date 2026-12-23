@@ -116,7 +116,9 @@ fun OnboardingScreen(onDone: () -> Unit) {
     var triggerSource by remember { mutableStateOf(AppPrefs.getTriggerSource(ctx)) }
     var actionMode by remember { mutableStateOf(AppPrefs.getActionMode(ctx)) }
     var deepLink by remember { mutableStateOf(AppPrefs.getDeepLink(ctx)) }
+    var appliedDeepLink by remember { mutableStateOf(AppPrefs.getDeepLink(ctx)) }
     var targetPkg by remember { mutableStateOf(AppPrefs.getTargetPackage(ctx)) }
+    var appliedTargetPkg by remember { mutableStateOf(AppPrefs.getTargetPackage(ctx)) }
     var launchTrigger by remember { mutableStateOf(AppPrefs.isLaunchTriggerEnabled(ctx)) }
 
     var serviceEnabled by remember { mutableStateOf(LedgerAccessibilityService.isServiceEnabled(ctx)) }
@@ -146,10 +148,10 @@ fun OnboardingScreen(onDone: () -> Unit) {
     }
 
     val linkResolvable = if (actionMode == AppPrefs.ACTION_LINK) {
-        ActionLauncher.canOpenLink(ctx, deepLink)
+        ActionLauncher.canOpenLink(ctx, appliedDeepLink)
     } else true
-    val targetInstalled: Boolean? = if (actionMode == AppPrefs.ACTION_SHOT && targetPkg.isNotBlank()) {
-        ActionLauncher.isPackageInstalled(ctx, targetPkg)
+    val targetInstalled: Boolean? = if (actionMode == AppPrefs.ACTION_SHOT && appliedTargetPkg.isNotBlank()) {
+        ActionLauncher.isPackageInstalled(ctx, appliedTargetPkg)
     } else null
     val shotBlocked = actionMode == AppPrefs.ACTION_SHOT && !serviceEnabled
     val accessNeeded = triggerSource == AppPrefs.SOURCE_SILENT || actionMode == AppPrefs.ACTION_SHOT
@@ -159,6 +161,30 @@ fun OnboardingScreen(onDone: () -> Unit) {
         ShortcutPublisher.update(ctx)
         AppPrefs.setOnboarded(ctx, true)
         onDone()
+    }
+
+    fun applyDeepLink() {
+        val link = deepLink.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK }
+        if (!Regex("^[A-Za-z][A-Za-z0-9+.-]*://.+").matches(link)) {
+            Toast.makeText(ctx, "快捷指令格式不正确，例如 likejz://ai-scan", Toast.LENGTH_LONG).show()
+            return
+        }
+        deepLink = link
+        AppPrefs.setDeepLink(ctx, link)
+        appliedDeepLink = link
+    }
+
+    fun applyTargetPkg() {
+        val pkg = targetPkg.trim()
+        if (pkg.isNotEmpty() &&
+            !Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$").matches(pkg)
+        ) {
+            Toast.makeText(ctx, "包名格式不正确，例如 com.zyydxs.likejz", Toast.LENGTH_LONG).show()
+            return
+        }
+        targetPkg = pkg
+        AppPrefs.setTargetPackage(ctx, pkg)
+        appliedTargetPkg = pkg
     }
 
     Scaffold(
@@ -225,21 +251,19 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     1 -> StepAction(
                         actionMode = actionMode,
                         deepLink = deepLink,
+                        appliedDeepLink = appliedDeepLink,
                         targetPkg = targetPkg,
+                        appliedTargetPkg = appliedTargetPkg,
                         linkResolvable = linkResolvable,
                         targetInstalled = targetInstalled,
                         onAction = { mode ->
                             actionMode = mode
                             AppPrefs.setActionMode(ctx, mode)
                         },
-                        onDeepLink = {
-                            deepLink = it
-                            AppPrefs.setDeepLink(ctx, it)
-                        },
-                        onTargetPkg = {
-                            targetPkg = it
-                            AppPrefs.setTargetPackage(ctx, it)
-                        }
+                        onDeepLink = { deepLink = it },
+                        onApplyDeepLink = { applyDeepLink() },
+                        onTargetPkg = { targetPkg = it },
+                        onApplyTargetPkg = { applyTargetPkg() }
                     )
                     2 -> StepPermissions(
                         serviceEnabled = serviceEnabled,
@@ -468,13 +492,18 @@ private fun OnboardOption(
 private fun StepAction(
     actionMode: String,
     deepLink: String,
+    appliedDeepLink: String,
     targetPkg: String,
+    appliedTargetPkg: String,
     linkResolvable: Boolean,
     targetInstalled: Boolean?,
     onAction: (String) -> Unit,
     onDeepLink: (String) -> Unit,
-    onTargetPkg: (String) -> Unit
+    onApplyDeepLink: () -> Unit,
+    onTargetPkg: (String) -> Unit,
+    onApplyTargetPkg: () -> Unit
 ) {
+    val ctx = LocalContext.current
     val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val primary = MiuixTheme.colorScheme.primary
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -514,15 +543,22 @@ private fun StepAction(
                 if (actionMode == AppPrefs.ACTION_LINK) {
                     Text("快捷指令地址", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(6.dp))
-                    OnboardInput(
-                        value = deepLink,
-                        onValueChange = onDeepLink,
-                        placeholder = AppPrefs.DEFAULT_DEEPLINK
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OnboardInput(
+                            value = deepLink,
+                            onValueChange = onDeepLink,
+                            placeholder = AppPrefs.DEFAULT_DEEPLINK,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ObSmallButton(text = "确定", onClick = onApplyDeepLink)
+                    }
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "默认 likejz://ai-scan 是 Like记账 的自动记账快捷指令，换其他记账软件时改成它的地址。",
+                            "改完点「确定」才会生效；默认 likejz://ai-scan 只交给 Like记账，换其他记账软件时改成它提供的地址。",
                             fontSize = 11.sp,
                             color = summaryColor,
                             lineHeight = 16.sp,
@@ -532,9 +568,21 @@ private fun StepAction(
                             "恢复默认",
                             fontSize = 12.sp,
                             color = primary,
-                            modifier = Modifier.clickable { onDeepLink(AppPrefs.DEFAULT_DEEPLINK) }
+                            modifier = Modifier.clickable {
+                                onDeepLink(AppPrefs.DEFAULT_DEEPLINK)
+                            }
                         )
                     }
+                    Spacer(Modifier.height(4.dp))
+                    val dirty = deepLink.trim().ifBlank { AppPrefs.DEFAULT_DEEPLINK } != appliedDeepLink
+                    Text(
+                        text = "当前生效：" + ActionLauncher.describeLink(ctx, appliedDeepLink) +
+                                if (dirty) "（输入框有未保存修改，点「确定」生效）" else "",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 18.sp,
+                        color = if (linkResolvable) primary else ObErr
+                    )
                     Spacer(Modifier.height(8.dp))
                     InlineCheck(
                         ok = linkResolvable,
@@ -544,15 +592,22 @@ private fun StepAction(
                 } else {
                     Text("目标记账 App 包名", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(6.dp))
-                    OnboardInput(
-                        value = targetPkg,
-                        onValueChange = onTargetPkg,
-                        placeholder = AppPrefs.DEFAULT_TARGET_PACKAGE
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OnboardInput(
+                            value = targetPkg,
+                            onValueChange = onTargetPkg,
+                            placeholder = AppPrefs.DEFAULT_TARGET_PACKAGE,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ObSmallButton(text = "确定", onClick = onApplyTargetPkg)
+                    }
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "默认 com.zyydxs.likejz 对应 Like记账，可改成其他支持的记账软件包名；留空则每次弹出系统分享面板。",
+                            "改完点「确定」才会生效；默认 com.zyydxs.likejz 对应 Like记账，留空则每次弹出系统分享面板。",
                             fontSize = 11.sp,
                             color = summaryColor,
                             lineHeight = 16.sp,
@@ -562,18 +617,52 @@ private fun StepAction(
                             "恢复默认",
                             fontSize = 12.sp,
                             color = primary,
-                            modifier = Modifier.clickable { onTargetPkg(AppPrefs.DEFAULT_TARGET_PACKAGE) }
+                            modifier = Modifier.clickable {
+                                onTargetPkg(AppPrefs.DEFAULT_TARGET_PACKAGE)
+                            }
                         )
                     }
+                    Spacer(Modifier.height(4.dp))
+                    val dirty = targetPkg.trim() != appliedTargetPkg
+                    Text(
+                        text = "当前生效：" + (
+                                if (appliedTargetPkg.isBlank()) "系统分享面板"
+                                else appliedTargetPkg + (ActionLauncher.appLabel(ctx, appliedTargetPkg)?.let { "（$it）" } ?: "（未安装）")
+                                ) + if (dirty) "（输入框有未保存修改，点「确定」生效）" else "",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 18.sp,
+                        color = if (targetInstalled == false) ObErr else primary
+                    )
                     Spacer(Modifier.height(8.dp))
                     InlineCheck(
-                        ok = targetPkg.isBlank() || targetInstalled == true,
-                        okText = if (targetPkg.isBlank()) "未填写包名：触发时弹出系统分享面板" else "检测到目标记账软件已安装",
-                        badText = "未检测到 $targetPkg，请确认已安装该记账软件"
+                        ok = appliedTargetPkg.isBlank() || targetInstalled == true,
+                        okText = if (appliedTargetPkg.isBlank()) "未填写包名：触发时弹出系统分享面板" else "检测到目标记账软件已安装",
+                        badText = "未检测到 $appliedTargetPkg，请确认已安装该记账软件"
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ObSmallButton(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MiuixTheme.colorScheme.primary)
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White
+        )
     }
 }
 
@@ -1002,12 +1091,13 @@ private fun InlineCheck(ok: Boolean, okText: String, badText: String) {
 private fun OnboardInput(
     value: String,
     onValueChange: (String) -> Unit,
-    placeholder: String
+    placeholder: String,
+    modifier: Modifier = Modifier
 ) {
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(
                 MiuixTheme.colorScheme.surfaceContainerHigh,

@@ -10,6 +10,9 @@ import android.content.Intent
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        if (AppPrefs.isNotifyKeepAliveEnabled(context)) {
+            KeepAliveService.start(context)
+        }
         if (!AppPrefs.isGuardEnabled(context)) return
         val pending = goAsync()
         Thread {

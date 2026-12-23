@@ -29,6 +29,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         EventLog.init(applicationContext)
         Recents.apply(this)
+        if (AppPrefs.isNotifyKeepAliveEnabled(applicationContext)) {
+            KeepAliveService.start(applicationContext)
+        }
 
         // 「打开应用即触发」：AI 键只能绑定「打开应用」时，启动本应用就直接执行动作并退出。
         // 从最近任务回来、或从长按图标的「设置」入口进入时不触发。

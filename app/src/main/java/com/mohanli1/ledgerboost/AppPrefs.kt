@@ -36,6 +36,7 @@ object AppPrefs {
     private const val KEY_ONBOARDED = "onboarded"
     private const val KEY_HIDE_RECENTS = "hide_recents"
     private const val KEY_NOTICE_SHOWN = "first_run_notice_shown"
+    private const val KEY_NOTIFY_KEEPALIVE = "notify_keepalive"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -112,34 +113,12 @@ object AppPrefs {
         prefs(context).edit().putString(KEY_DEEP_LINK, link).apply()
     }
 
-    // ── 目标记账 App 包名（空 = 弹系统选择器） ──
-    // 早期版本默认指向蜜蜂记账，升级后自动迁移到 Like记账。
-    // 迁移只做一次：之后用户主动改成蜜蜂记账或其他包名时必须保留，不能被再次重置。
-    private val LEGACY_TARGET_PACKAGES = setOf("com.svjiu.beecount", "com.svjiu.BeeCountPlus")
-    private const val KEY_TARGET_MIGRATED = "target_package_migrated_v109"
-
-    fun getTargetPackage(context: Context): String {
-        val p = prefs(context)
-        if (!p.getBoolean(KEY_TARGET_MIGRATED, false)) {
-            val saved = p.getString(KEY_TARGET_PACKAGE, DEFAULT_TARGET_PACKAGE) ?: ""
-            if (saved in LEGACY_TARGET_PACKAGES) {
-                p.edit()
-                    .putString(KEY_TARGET_PACKAGE, DEFAULT_TARGET_PACKAGE)
-                    .putBoolean(KEY_TARGET_MIGRATED, true)
-                    .apply()
-                return DEFAULT_TARGET_PACKAGE
-            }
-            p.edit().putBoolean(KEY_TARGET_MIGRATED, true).apply()
-            return saved
-        }
-        return p.getString(KEY_TARGET_PACKAGE, DEFAULT_TARGET_PACKAGE) ?: ""
-    }
+    // ── 目标记账 App 包名（仅用于截图分享；空 = 弹系统选择器；默认 Like记账） ──
+    fun getTargetPackage(context: Context): String =
+        prefs(context).getString(KEY_TARGET_PACKAGE, DEFAULT_TARGET_PACKAGE) ?: DEFAULT_TARGET_PACKAGE
 
     fun setTargetPackage(context: Context, pkg: String) {
-        prefs(context).edit()
-            .putString(KEY_TARGET_PACKAGE, pkg.trim())
-            .putBoolean(KEY_TARGET_MIGRATED, true)
-            .apply()
+        prefs(context).edit().putString(KEY_TARGET_PACKAGE, pkg.trim()).apply()
     }
 
     // ── 后台守护（Shizuku / Root） ──
@@ -162,6 +141,23 @@ object AppPrefs {
         val src = if (getTriggerSource(context) == SOURCE_SILENT) "静音触发" else "快捷方式 / 打开应用"
         val act = if (getActionMode(context) == ACTION_LINK) "快捷指令" else "分享截图"
         return "$src → $act"
+    }
+
+    // ── 通知栏保活（无需 Shizuku） ──
+    fun isNotifyKeepAliveEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_NOTIFY_KEEPALIVE, false)
+
+    fun setNotifyKeepAlive(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_NOTIFY_KEEPALIVE, enabled).apply()
+    }
+
+    /** 当前保存的全部配置，供日志排查使用 */
+    fun settingsLine(context: Context): String {
+        val src = if (getTriggerSource(context) == SOURCE_SILENT) "静音触发" else "快捷方式 / 打开应用"
+        val act = if (getActionMode(context) == ACTION_LINK) "快捷指令" else "分享截图"
+        val link = getDeepLink(context).trim().ifBlank { DEFAULT_DEEPLINK }
+        val pkg = getTargetPackage(context).trim().ifBlank { "留空（系统选择）" }
+        return "设置：触发方式=$src，动作=$act，快捷指令=$link，目标包名=$pkg"
     }
 
     // ── 首次启动引导 ──

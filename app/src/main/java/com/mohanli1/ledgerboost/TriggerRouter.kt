@@ -36,6 +36,8 @@ object TriggerRouter {
             return true
         }
         lastExecuteAt = now
+        EventLog.add(AppPrefs.settingsLine(context))
+        EventLog.add(ActionLauncher.directionLine(context))
 
         val action = when (override) {
             TriggerActivity.ACTION_SHOT -> AppPrefs.ACTION_SHOT

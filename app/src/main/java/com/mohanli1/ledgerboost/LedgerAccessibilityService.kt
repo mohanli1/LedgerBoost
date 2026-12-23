@@ -204,9 +204,10 @@ class LedgerAccessibilityService : AccessibilityService() {
         val batteryFree = pm?.isIgnoringBatteryOptimizations(packageName) == true
         addEvent(
             "服务已连接，铃声=${modeName(lastRingerMode)}，电池无限制=${if (batteryFree) "是" else "否"}，" +
-                    "Like记账无障碍开关=${if (ActionLauncher.isAccessibilityServiceEnabled(this, ActionLauncher.LIKEJZ_PACKAGE)) "已开" else "未开"}，" +
-                    AppPrefs.summary(this)
+                    "Like记账无障碍开关=${if (ActionLauncher.isAccessibilityServiceEnabled(this, ActionLauncher.LIKEJZ_PACKAGE)) "已开" else "未开"}"
         )
+        addEvent(AppPrefs.settingsLine(this))
+        addEvent(ActionLauncher.directionLine(this))
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -447,6 +448,8 @@ class LedgerAccessibilityService : AccessibilityService() {
     private fun handleTrigger(source: String, action: String, delayMs: Int) {
         launchToken++
         addEvent("执行动作：${actionName(action)}（触发源：$source）")
+        addEvent(AppPrefs.settingsLine(this))
+        addEvent(ActionLauncher.directionLine(this))
 
         val run = Runnable {
             if (action == AppPrefs.ACTION_LINK) {
