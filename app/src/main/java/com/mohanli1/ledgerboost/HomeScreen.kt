@@ -900,7 +900,14 @@ fun HomeScreen() {
                                             )
                                         }
                                         Text(
-                                            "触发后没有悬浮窗时：到「Like记账 权限」里开启悬浮窗 / 显示在其他应用上层、后台弹出界面、自启动；再用「授权保活」给 Like记账 授予安全设置权限，防止它的无障碍被系统冻结。",
+                                            "没有 Shizuku / MonetSU 也能防杀后台：在「Like记账 权限」里把电池 / 耗电设为「允许后台高耗电」或「无限制」，允许自启动、关联启动、后台弹出界面、悬浮窗；再在最近任务里锁定 Like记账 的卡片。无障碍被关掉后，到 系统设置 → 无障碍 重新打开 Like记账 的「自动记账」。有 Shizuku / MonetSU 时，再用「授权保活」给 Like记账 授予安全设置权限。",
+                                            fontSize = 11.sp,
+                                            lineHeight = 16.sp,
+                                            color = summaryColor,
+                                            modifier = Modifier.padding(start = 85.dp, bottom = 2.dp)
+                                        )
+                                        Text(
+                                            "说明：快捷指令由系统直接跳转，不依赖记账增强的无障碍或 Shizuku；无障碍只在「分享截图」模式和日志确认 Like记账 识屏结果时用到。",
                                             fontSize = 11.sp,
                                             lineHeight = 16.sp,
                                             color = summaryColor,
@@ -1205,7 +1212,7 @@ fun HomeScreen() {
                                 Spacer(Modifier.height(4.dp))
                                 GuideStep(
                                     title = "触发了但没跳转",
-                                    body = "看「关于」页日志：出现「Like记账 已响应：识屏悬浮窗出现」才算成功；若提示未检测到悬浮窗，先到 Like记账 里开启「Like记账 · 自动记账」无障碍并配置 AI 模型（支付、密码等受保护页面无法识屏）。换用其他记账软件时，再到「权限」页允许「后台弹出界面」，vivo / iQOO 还要允许「关联启动」。"
+                                    body = "看「关于」页日志：出现「Like记账 已弹出识屏窗口」才算成功。新版日志还会记录 4.5 秒内是否出现跳板 / 窗口 / Toast 提示、当前前台应用和权限环境；若显示 Like记账 自己弹出的提示（如「请先开启 Like记账无障碍服务」），说明它的无障碍运行时没连上，到系统设置 → 无障碍 关掉再打开 Like记账 的「自动记账」即可。支付、密码等受保护页面无法识屏。"
                                 )
                                 GuideStep(
                                     title = "轻敲没有触发",
@@ -1213,7 +1220,11 @@ fun HomeScreen() {
                                 )
                                 GuideStep(
                                     title = "无障碍总被系统关掉",
-                                    body = "在「保活」页用 Shizuku / MonetSU / Root 开启后台守护；另外把应用加入最近任务锁定、电池设为无限制。"
+                                    body = "不用 Shizuku 也能缓解：Like记账 和 记账增强 都在电池 / 耗电管理里设为「允许后台高耗电」或「无限制」，允许自启动、关联启动、后台弹出界面，并在最近任务里锁定卡片；无障碍被关后到系统设置 → 无障碍 重新打开。已授权 Shizuku / MonetSU / Root 时，可到「保活」页开启后台守护自动修复。"
+                                )
+                                GuideStep(
+                                    title = "快捷指令需要开无障碍吗？",
+                                    body = "不需要。快捷指令由系统直接把链接交给 Like记账，跳转不经过记账增强的无障碍服务，也不需要 Shizuku / MonetSU；无障碍只用于「分享截图」模式和诊断日志确认。"
                                 )
                                 GuideStep(
                                     title = "开了「打开应用即触发」，进不去设置了",
@@ -1226,7 +1237,7 @@ fun HomeScreen() {
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "记账增强 v1.2.1 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
+                                    "记账增强 v1.2.2 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 16.sp
@@ -1342,6 +1353,42 @@ fun HomeScreen() {
                                     color = summaryColor,
                                     lineHeight = 16.sp
                                 )
+                            }
+                        }
+
+                        // 无 Shizuku 的替代方案
+                        Card {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("没有 Shizuku / MonetSU 怎么办", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "不授权也能用：快捷指令跳转本身不需要无障碍，也不需要 Shizuku / MonetSU；只有分享截图和日志确认会用到无障碍。系统清理后台主要影响 Like记账 的「自动记账」无障碍，按下面做可以降低被杀的几率：",
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                    color = summaryColor
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "• 电池：Like记账 和 记账增强 都设为「无限制 / 允许后台高耗电」\n" +
+                                            "• 权限：允许 自启动、关联启动、后台弹出界面、悬浮窗\n" +
+                                            "• 最近任务：下拉锁定 Like记账 和 记账增强 的卡片\n" +
+                                            "• 无障碍被关：系统设置 → 无障碍 重新打开 Like记账 的「自动记账」\n" +
+                                            "• 关闭省电 / 睡眠模式后再测",
+                                    fontSize = 12.sp,
+                                    lineHeight = 19.sp,
+                                    color = summaryColor
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SmallButton(
+                                        text = "Like记账 应用信息",
+                                        onClick = { openPackageDetails(ctx, ActionLauncher.LIKEJZ_PACKAGE) }
+                                    )
+                                    SmallButton(
+                                        text = "系统无障碍设置",
+                                        onClick = { openAccessibilitySettings() }
+                                    )
+                                }
                             }
                         }
 

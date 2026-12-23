@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -54,6 +55,9 @@ class LedgerAccessibilityService : AccessibilityService() {
 
         /** 发出启动请求后，等多久检查目标界面是否出现 */
         private const val LAUNCH_VERIFY_MS = 4000L
+
+        /** Like记账 事件轨迹保留时长 */
+        private const val JZ_TRACE_KEEP_MS = 60_000L
 
         /** 保留最近几张截图文件 */
         private const val KEEP_SHOTS = 3
@@ -168,6 +172,12 @@ class LedgerAccessibilityService : AccessibilityService() {
     @Volatile private var lastLikeJzToast = ""
     @Volatile private var lastLikeJzToastAt = 0L
 
+    /** Like记账 窗口/跳板/提示事件轨迹，用于在 4.5 秒后输出详细诊断 */
+    private data class JzTrace(val at: Long, val kind: String)
+    private val likeJzTrace = ArrayDeque<JzTrace>()
+    private var lastLikeJzJumpLogAt = 0L
+    private var lastLikeJzWindowLogAt = 0L
+
     /** 正在截屏/处理，防重入 */
     @Volatile private var inFlight = false
 
@@ -190,10 +200,17 @@ class LedgerAccessibilityService : AccessibilityService() {
         lastRingerMode = audioManager.ringerMode
 
         registerRingerModeReceiver()
-        addEvent("服务已连接，当前铃声模式=${modeName(lastRingerMode)}，${AppPrefs.summary(this)}")
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val batteryFree = pm?.isIgnoringBatteryOptimizations(packageName) == true
+        addEvent(
+            "服务已连接，铃声=${modeName(lastRingerMode)}，电池无限制=${if (batteryFree) "是" else "否"}，" +
+                    "Like记账无障碍开关=${if (ActionLauncher.isAccessibilityServiceEnabled(this, ActionLauncher.LIKEJZ_PACKAGE)) "已开" else "未开"}，" +
+                    AppPrefs.summary(this)
+        )
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        addEvent("记账增强无障碍服务被解除绑定（onUnbind）")
         unregisterRingerModeReceiver()
         pendingAction?.let { mainHandler.removeCallbacks(it) }
         pendingAction = null
@@ -224,6 +241,16 @@ class LedgerAccessibilityService : AccessibilityService() {
         addEvent("服务被中断")
     }
 
+    /** 记录 Like记账 事件轨迹（60 秒内最多 120 条），用于跳转后的详细诊断 */
+    private fun traceLikeJz(kind: String, now: Long = SystemClock.elapsedRealtime()) {
+        likeJzTrace.addLast(JzTrace(now, kind))
+        while (likeJzTrace.isNotEmpty() &&
+            (now - likeJzTrace.first().at > JZ_TRACE_KEEP_MS || likeJzTrace.size > 120)
+        ) {
+            likeJzTrace.removeFirst()
+        }
+    }
+
     /**
      * 只记录窗口切包与音量键，用于区分「手动静音 / 系统界面操作」以及跳转确认；
      * 不读取任何窗口内容。
@@ -241,7 +268,9 @@ class LedgerAccessibilityService : AccessibilityService() {
                 if (text.isNotEmpty() && (cls.contains("Toast", ignoreCase = true) || cls.isEmpty())) {
                     lastLikeJzToast = text
                     lastLikeJzToastAt = SystemClock.elapsedRealtime()
+                    traceLikeJz("toast:$text", lastLikeJzToastAt)
                     Log.i(TAG, "Like记账 Toast: $text")
+                    addEvent("Like记账 弹出提示：$text")
                 }
             }
             return
@@ -255,13 +284,25 @@ class LedgerAccessibilityService : AccessibilityService() {
         }
         if (pkg == ActionLauncher.LIKEJZ_PACKAGE) {
             val cls = event.className?.toString().orEmpty()
+            val now = SystemClock.elapsedRealtime()
             val isJumpActivity = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
                     cls.endsWith("AiQuickScanActivity")
             if (isJumpActivity) {
                 // likejz://ai-scan 是透明跳板，启动后立即 finish；它产生的窗口事件不代表识屏成功
-                lastLikeJzJumpAt = SystemClock.elapsedRealtime()
+                lastLikeJzJumpAt = now
+                traceLikeJz("jump", now)
+                if (now - lastLikeJzJumpLogAt > 800) {
+                    addEvent("Like记账 跳板窗口出现（AiQuickScanActivity），已交给它的无障碍服务识屏")
+                    lastLikeJzJumpLogAt = now
+                }
             } else {
-                lastLikeJzWindowAt = SystemClock.elapsedRealtime()
+                val label = cls.substringAfterLast('.').ifEmpty { "窗口变化" }
+                lastLikeJzWindowAt = now
+                traceLikeJz("window:$label", now)
+                if (now - lastLikeJzWindowLogAt > 600) {
+                    addEvent("Like记账 窗口事件：$label")
+                    lastLikeJzWindowLogAt = now
+                }
             }
         }
         if (pkg in SYSTEM_UI_PACKAGES) {
@@ -437,6 +478,14 @@ class LedgerAccessibilityService : AccessibilityService() {
 
         val expected = ActionLauncher.handlerPackage(this, link)
 
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        addEvent(
+            "环境：本服务=${if (isRunning) "运行中" else "未连接"}，" +
+                    "电池无限制=${if (pm?.isIgnoringBatteryOptimizations(packageName) == true) "是" else "否"}，" +
+                    "后台弹出=${PermissionChecks.backgroundPopup(this).text}，" +
+                    "Like记账无障碍开关=${if (ActionLauncher.isAccessibilityServiceEnabled(this, ActionLauncher.LIKEJZ_PACKAGE)) "已开" else "未开"}"
+        )
+
         // Like记账 的 likejz://ai-scan 只是跳板，真正识屏靠它自己的「自动记账」无障碍服务弹悬浮窗。
         // 没开时它只会闪退并弹一个容易被系统吞掉的 Toast，看起来就是「没反应」，这里直接给出明确提示。
         if (expected == ActionLauncher.LIKEJZ_PACKAGE &&
@@ -483,19 +532,27 @@ class LedgerAccessibilityService : AccessibilityService() {
                 val toast = lastLikeJzToast.takeIf { lastLikeJzToastAt >= sentAt }
                 val overlaySeen = lastLikeJzWindowAt >= sentAt
                 val jumpSeen = lastLikeJzJumpAt >= sentAt
+                val trace = likeJzTrace.filter { it.at >= sentAt }
+                val jumpCount = trace.count { it.kind == "jump" }
+                val toastCount = trace.count { it.kind.startsWith("toast:") }
+                val winLabels = trace.filter { it.kind.startsWith("window:") }
+                    .map { it.kind.removePrefix("window:") }.distinct()
+                val detail = "（4.5 秒内观测：跳板×$jumpCount、窗口×${winLabels.size}" +
+                        (if (winLabels.isNotEmpty()) "［${winLabels.take(4).joinToString("/")}］" else "") +
+                        "、提示×$toastCount；当前前台=${lastForegroundPkg.ifEmpty { "未知" }}）"
                 when {
                     !toast.isNullOrBlank() -> addEvent(
                         "Like记账 未完成识屏：$toast" +
-                                "（这是 Like记账 自己弹出的提示，说明被它的前置检查拦下了，悬浮窗未出现）"
+                                "（这是 Like记账 自己弹出的提示，说明被它的前置检查拦下了，悬浮窗未出现）$detail"
                     )
-                    overlaySeen -> addEvent("Like记账 已弹出识屏窗口")
+                    overlaySeen -> addEvent("Like记账 已弹出识屏窗口$detail")
                     jumpSeen -> addEvent(
-                        "已向 Like记账 发送识屏请求，但未检测到识屏悬浮窗，也没有捕获到它的提示。" +
+                        "已向 Like记账 发送识屏请求，但未检测到识屏悬浮窗，也没有捕获到它的提示。$detail" +
                                 "常见原因：它的「自动记账」无障碍服务运行时被系统销毁/未连接、未开启「AI 悬浮识屏」或 AI 模型配置失效；" +
                                 "请打开 Like记账 确认这三项，或到「Like记账 权限」重新授权并检查后台保活"
                     )
                     else -> addEvent(
-                        "已向 Like记账 发送请求，但 4.5 秒内没有收到任何响应（跳板未启动）。" +
+                        "已向 Like记账 发送请求，但 4.5 秒内没有收到任何响应（跳板未启动）。$detail" +
                                 "请确认 Like记账 能正常打开，且已允许记账增强「后台弹出界面 / 关联启动」"
                     )
                 }

@@ -32,6 +32,7 @@ object TriggerRouter {
         // 去重：2 秒内重复拉起视为同一次触发（系统/AI 键重复派发）
         val now = SystemClock.elapsedRealtime()
         if (now - lastExecuteAt < DEDUPE_MS) {
+            EventLog.add("重复触发已忽略（距上次 ${now - lastExecuteAt}ms，来源：$sourceLabel）")
             return true
         }
         lastExecuteAt = now
@@ -89,6 +90,9 @@ object TriggerRouter {
                 return true
             }
 
+            EventLog.add(
+                "跳转方式：Activity 直接 startActivity（不依赖记账增强无障碍）；目标=${expected ?: "未解析"}"
+            )
             val err = ActionLauncher.openLink(context.applicationContext, link)
             if (err != null) {
                 EventLog.add("$sourceLabel 触发（快捷指令）失败：$err")

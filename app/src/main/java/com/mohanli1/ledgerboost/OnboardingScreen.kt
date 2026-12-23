@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -109,6 +110,9 @@ fun OnboardingScreen(onDone: () -> Unit) {
     val ctx = LocalContext.current
     var step by remember { mutableStateOf(0) }
 
+    // 首次引导不可跳过；按返回键只能退回上一步
+    BackHandler(enabled = step > 0) { step -= 1 }
+
     var triggerSource by remember { mutableStateOf(AppPrefs.getTriggerSource(ctx)) }
     var actionMode by remember { mutableStateOf(AppPrefs.getActionMode(ctx)) }
     var deepLink by remember { mutableStateOf(AppPrefs.getDeepLink(ctx)) }
@@ -166,7 +170,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
-            // 步骤头：进度 + 跳过
+            // 步骤头：进度（首次引导不可跳过）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -181,12 +185,10 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "跳过引导",
-                    fontSize = 13.sp,
+                    text = "首次设置需走完 4 步",
+                    fontSize = 12.sp,
                     color = summaryColor,
-                    modifier = Modifier
-                        .clickable { finish() }
-                        .padding(vertical = 4.dp)
+                    modifier = Modifier.padding(vertical = 4.dp)
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -250,7 +252,8 @@ fun OnboardingScreen(onDone: () -> Unit) {
                         onDnd = { openDndSettings(ctx) },
                         onPopup = { openAppDetails(ctx) },
                         onBattery = { requestBattery(ctx) },
-                        onStartup = { openAppDetails(ctx) }
+                        onStartup = { openAppDetails(ctx) },
+                        onLikeJzDetails = { openPackageDetails(ctx, ActionLauncher.LIKEJZ_PACKAGE) }
                     )
                     else -> StepFinish(
                         triggerSource = triggerSource,
@@ -492,7 +495,7 @@ private fun StepAction(
                     selected = actionMode == AppPrefs.ACTION_LINK,
                     title = "快捷指令",
                     tag = "推荐",
-                    desc = "直接打开支持的记账软件自动记账页（默认 Like记账，likejz://ai-scan），不截屏、不需要无障碍。",
+                    desc = "由系统直接打开对应的记账软件自动记账页（默认 Like记账，likejz://ai-scan），只做跳转、不截屏。不需要记账增强的无障碍，也不需要 Shizuku / MonetSU。",
                     onClick = { onAction(AppPrefs.ACTION_LINK) }
                 )
                 Spacer(Modifier.height(10.dp))
@@ -588,9 +591,11 @@ private fun StepPermissions(
     onDnd: () -> Unit,
     onPopup: () -> Unit,
     onBattery: () -> Unit,
-    onStartup: () -> Unit
+    onStartup: () -> Unit,
+    onLikeJzDetails: () -> Unit
 ) {
     val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val primary = MiuixTheme.colorScheme.primary
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column {
             Text("把需要的权限开好", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -607,14 +612,14 @@ private fun StepPermissions(
             Column(Modifier.padding(16.dp)) {
                 ObPermRow(
                     label = "无障碍服务",
-                    desc = if (accessNeeded) "当前方案需要：静音触发 / 截屏分享必需" else "当前方案不需要（仅用快捷指令时可跳过）",
+                    desc = if (accessNeeded) "当前方案需要：静音触发 / 截屏分享必需" else "当前方案不需要：快捷指令由系统直接跳转，不依赖它",
                     text = if (serviceEnabled) "已开启" else if (accessNeeded) "未开启" else "未开启（可选）",
                     color = if (serviceEnabled) ObOk else if (accessNeeded) ObErr else ObGray,
                     onClick = onAccessibility
                 )
                 ObPermRow(
                     label = "勿扰权限",
-                    desc = if (dndNeeded) "静音触发后还原铃声需要" else "当前方案不需要（可跳过）",
+                    desc = if (dndNeeded) "静音触发后还原铃声需要" else "当前方案不需要",
                     text = dndItem.text,
                     color = if (dndItem.level == PermissionChecks.Level.OK) ObOk else if (dndNeeded) ObErr else ObGray,
                     onClick = onDnd
@@ -643,8 +648,40 @@ private fun StepPermissions(
             }
         }
 
+        Card {
+            Column(Modifier.padding(16.dp)) {
+                Text("没有 Shizuku / MonetSU 也能防杀后台", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "快捷指令由系统直接把链接交给记账 App，跳转不依赖记账增强的无障碍，也不需要 Shizuku / MonetSU。但 Like记账 自己的「自动记账」无障碍必须保持运行，否则不会弹出识屏框。系统清理后台时按下面设置：",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = summaryColor
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "1. Like记账 和 记账增强 的电池 / 耗电管理都设为「允许后台高耗电」或「无限制」\n" +
+                            "2. 允许 Like记账 的 自启动、关联启动、后台弹出界面、悬浮窗\n" +
+                            "3. 在最近任务里下拉，锁定 Like记账 和 记账增强 的卡片\n" +
+                            "4. 无障碍被关掉后，到 系统设置 → 无障碍 重新打开 Like记账 的「自动记账」\n" +
+                            "5. 关闭省电 / 睡眠模式后再试",
+                    fontSize = 12.sp,
+                    lineHeight = 19.sp,
+                    color = summaryColor
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "打开 Like记账 应用信息 ›",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = primary,
+                    modifier = Modifier.clickable { onLikeJzDetails() }
+                )
+            }
+        }
+
         Text(
-            "Android 13+ 若无障碍开关是灰色的：到 应用信息 → 右上角 ⋮ → 允许受限设置。\n权限可以之后再调，下一步会完成最后的「打开应用跳转」设置。",
+            "Android 13+ 若无障碍开关是灰色的：到 应用信息 → 右上角 ⋮ → 允许受限设置。\n权限可以稍后再调，但首次引导必须走完 4 步，下一步会完成「打开应用跳转」设置。",
             fontSize = 12.sp,
             lineHeight = 18.sp,
             color = summaryColor
@@ -731,6 +768,25 @@ private fun StepFinish(
                 color = summaryColor,
                 lineHeight = 19.sp
             )
+        }
+
+        if (actionMode == AppPrefs.ACTION_LINK) {
+            Card {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        text = "快捷指令不需要无障碍",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "快捷指令由系统把链接直接交给 Like记账，跳转过程不经过记账增强的无障碍服务，也不需要 Shizuku / MonetSU；即使无障碍没开或被系统关闭，也能正常跳转。无障碍只在「分享截图」模式和诊断日志确认 Like记账 是否弹出识屏窗口时用到。",
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = summaryColor
+                    )
+                }
+            }
         }
 
         if (triggerSource == AppPrefs.SOURCE_SHORTCUT) {
@@ -993,6 +1049,17 @@ private fun openDndSettings(ctx: Context) {
     try {
         ctx.startActivity(
             Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (_: Exception) {
+    }
+}
+
+private fun openPackageDetails(ctx: Context, pkg: String) {
+    try {
+        ctx.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:$pkg"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     } catch (_: Exception) {

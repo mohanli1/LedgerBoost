@@ -308,7 +308,7 @@ fun AboutTab(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "最近 20 条记录，仅保存在本机，自动清理 7 天前的日志。",
+                    text = "最近 80 条记录（含毫秒时间戳），完整日志可点「复制」；仅保存在本机，自动清理 7 天前的日志。",
                     fontSize = 11.sp,
                     color = summaryColor,
                     lineHeight = 16.sp
@@ -320,7 +320,7 @@ fun AboutTab(
                 )
                 Spacer(Modifier.height(8.dp))
 
-                val shown = events.takeLast(20).reversed()
+                val shown = events.takeLast(80).reversed()
                 if (shown.isEmpty()) {
                     Text(
                         text = "暂无日志。触发一次轻敲 / 快捷方式，或点「测试一次」后会出现记录。",

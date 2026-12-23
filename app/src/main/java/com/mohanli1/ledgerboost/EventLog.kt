@@ -20,7 +20,7 @@ object EventLog {
 
     private data class Entry(val time: Long, val text: String)
 
-    private val timeFmt = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
+    private val timeFmt = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.getDefault())
     private val lock = Any()
     private val entries = ArrayDeque<Entry>()
 
