@@ -37,7 +37,7 @@ import kotlin.math.roundToInt
  *   A. 快捷指令：打开 deep link（默认 likejz://ai-scan）
  *   B. 分享截图：takeScreenshot() → 压缩 JPEG → ACTION_SEND 定向发给记账 App
  *
- * 只使用系统截屏接口，不读取窗口文本内容（canRetrieveWindowContent=false），
+ * 截屏动作只使用系统截屏接口；为显示目标 App 的失败原因，会记录 Like记账 的 Toast 文本。
  * 除检查更新外不联网；同时记录音量键与系统界面窗口，用来区分「手动静音」的误触。
  */
 class LedgerAccessibilityService : AccessibilityService() {
@@ -158,8 +158,15 @@ class LedgerAccessibilityService : AccessibilityService() {
     /** 最近一个前台窗口的包名，只用于跳转后确认目标界面是否出现 */
     @Volatile private var lastForegroundPkg = ""
 
-    /** 最近一次出现 Like记账 窗口（识屏悬浮窗 / 界面）的时间 */
+    /** 最近一次出现 Like记账 窗口（非 AiQuickScanActivity 跳板）的时间 */
     @Volatile private var lastLikeJzWindowAt = 0L
+
+    /** 最近一次出现 Like记账 透明跳板 Activity 的时间（只说明 deeplink 被接收，不代表识屏成功） */
+    @Volatile private var lastLikeJzJumpAt = 0L
+
+    /** 最近一次捕获到的 Like记账 Toast 文本（失败原因） */
+    @Volatile private var lastLikeJzToast = ""
+    @Volatile private var lastLikeJzToastAt = 0L
 
     /** 正在截屏/处理，防重入 */
     @Volatile private var inFlight = false
@@ -202,7 +209,7 @@ class LedgerAccessibilityService : AccessibilityService() {
         unregisterRingerModeReceiver()
         pendingAction?.let { mainHandler.removeCallbacks(it) }
         pendingAction = null
-        addEvent("服务已销毁")
+        addEvent("记账增强无障碍服务已销毁（不影响快捷指令跳转，只影响日志确认与截屏模式）")
 
         // 开启了后台守护时，服务被系统回收的瞬间再尝试修复一次
         if (AppPrefs.isGuardEnabled(this)) {
@@ -223,15 +230,39 @@ class LedgerAccessibilityService : AccessibilityService() {
      */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        val pkg = event.packageName?.toString() ?: return
+
+        // Like记账 拒绝识屏时只弹 Toast（如「请先开启 Like记账无障碍服务」），vivo 上常被吞掉；
+        // 这里只记录 Like记账 的 Toast 文本，用于在日志里显示它真正的拦截原因。
+        if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            if (pkg == ActionLauncher.LIKEJZ_PACKAGE) {
+                val cls = event.className?.toString().orEmpty()
+                val text = event.text.joinToString(" ").trim()
+                if (text.isNotEmpty() && (cls.contains("Toast", ignoreCase = true) || cls.isEmpty())) {
+                    lastLikeJzToast = text
+                    lastLikeJzToastAt = SystemClock.elapsedRealtime()
+                    Log.i(TAG, "Like记账 Toast: $text")
+                }
+            }
+            return
+        }
+
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED
         ) return
-        val pkg = event.packageName?.toString() ?: return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != "android") {
             lastForegroundPkg = pkg
         }
         if (pkg == ActionLauncher.LIKEJZ_PACKAGE) {
-            lastLikeJzWindowAt = SystemClock.elapsedRealtime()
+            val cls = event.className?.toString().orEmpty()
+            val isJumpActivity = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                    cls.endsWith("AiQuickScanActivity")
+            if (isJumpActivity) {
+                // likejz://ai-scan 是透明跳板，启动后立即 finish；它产生的窗口事件不代表识屏成功
+                lastLikeJzJumpAt = SystemClock.elapsedRealtime()
+            } else {
+                lastLikeJzWindowAt = SystemClock.elapsedRealtime()
+            }
         }
         if (pkg in SYSTEM_UI_PACKAGES) {
             lastSystemUiWindowTime = SystemClock.elapsedRealtime()
@@ -449,15 +480,23 @@ class LedgerAccessibilityService : AccessibilityService() {
             // Like记账 自身有 320ms + 1200ms 两段延迟再截屏，冷启动更慢，2 秒判断会误报
             mainHandler.postDelayed({
                 if (seq != linkVerifySeq) return@postDelayed
-                val responded = lastForegroundPkg == target || lastLikeJzWindowAt >= sentAt
-                if (responded) {
-                    addEvent("Like记账 已响应：识屏悬浮窗出现")
-                } else {
-                    addEvent(
-                        "已向 Like记账 发送识屏请求，但 4.5 秒内未检测到它的悬浮窗。" +
-                                "若屏幕上确实没有出现悬浮窗，原因在 Like记账 一侧（它的提示会被系统吞掉）：" +
-                                "确认已配置 AI 模型并开启「AI 悬浮识屏」、已允许 Like记账「悬浮窗/显示在其他应用上层」，" +
-                                "且「Like记账 · 自动记账」无障碍处于运行状态（可给 Like记账 授予 WRITE_SECURE_SETTINGS 防被杀）"
+                val toast = lastLikeJzToast.takeIf { lastLikeJzToastAt >= sentAt }
+                val overlaySeen = lastLikeJzWindowAt >= sentAt
+                val jumpSeen = lastLikeJzJumpAt >= sentAt
+                when {
+                    !toast.isNullOrBlank() -> addEvent(
+                        "Like记账 未完成识屏：$toast" +
+                                "（这是 Like记账 自己弹出的提示，说明被它的前置检查拦下了，悬浮窗未出现）"
+                    )
+                    overlaySeen -> addEvent("Like记账 已弹出识屏窗口")
+                    jumpSeen -> addEvent(
+                        "已向 Like记账 发送识屏请求，但未检测到识屏悬浮窗，也没有捕获到它的提示。" +
+                                "常见原因：它的「自动记账」无障碍服务运行时被系统销毁/未连接、未开启「AI 悬浮识屏」或 AI 模型配置失效；" +
+                                "请打开 Like记账 确认这三项，或到「Like记账 权限」重新授权并检查后台保活"
+                    )
+                    else -> addEvent(
+                        "已向 Like记账 发送请求，但 4.5 秒内没有收到任何响应（跳板未启动）。" +
+                                "请确认 Like记账 能正常打开，且已允许记账增强「后台弹出界面 / 关联启动」"
                     )
                 }
             }, 4500L)
