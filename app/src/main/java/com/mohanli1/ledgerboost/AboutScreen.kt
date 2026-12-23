@@ -72,7 +72,7 @@ fun AboutTab(
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         } catch (_: Exception) {
-            Toast.makeText(ctx, "没有可打开链接的浏览器", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "没有可处理该链接的应用", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -229,6 +229,11 @@ fun AboutTab(
                     label = "问题反馈",
                     value = "GitHub / Gitee Issues",
                     onClick = { openUrl("${AboutInfo.REPO_URL}/issues") }
+                )
+                LinkRow(
+                    label = "邮箱反馈",
+                    value = AboutInfo.FEEDBACK_EMAIL,
+                    onClick = { openUrl("mailto:${AboutInfo.FEEDBACK_EMAIL}") }
                 )
 
                 Spacer(Modifier.height(6.dp))

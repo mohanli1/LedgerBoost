@@ -2,6 +2,7 @@ package com.mohanli1.ledgerboost
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Base64
 import moe.shizuku.server.IRemoteProcess
 import moe.shizuku.server.IShizukuService
@@ -42,7 +43,46 @@ object KeepAlive {
     /** Shizuku / MonetSU 通用：binder 已连接即可 */
     fun isShizukuAlive(): Boolean = Privilege.isAlive()
 
-    fun isShizukuGranted(): Boolean = Privilege.isGranted()
+    @Volatile
+    private var probeOk = false
+
+    @Volatile
+    private var probeAt = 0L
+
+    /**
+     * 授权是否真正可用。
+     * 先看 API 结果；若 API 说未授权但 binder 还活着，就实际试跑一条命令做探针，
+     * 避免 MonetSU / Shizuku 授权记录不同步时「显示未授权但其实能用」。
+     */
+    fun isShizukuGranted(): Boolean {
+        if (Privilege.isGranted()) {
+            probeOk = true
+            probeAt = SystemClock.elapsedRealtime()
+            return true
+        }
+        return probeShizuku(false)
+    }
+
+    /** 探针：binder 活着时实际执行 echo，成功就认为有权限（12 秒缓存，避免频繁起进程） */
+    fun probeShizuku(force: Boolean): Boolean {
+        if (!Privilege.isAlive()) {
+            probeOk = false
+            probeAt = 0L
+            return false
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (!force && probeAt != 0L && now - probeAt < 12_000L) return probeOk
+        val r = runShizukuRaw("echo ledgerboost_ok", 2500L)
+        probeOk = r.code == 0 && r.out.contains("ledgerboost_ok")
+        probeAt = now
+        return probeOk
+    }
+
+    /** 授权诊断文本（写入日志用） */
+    fun shizukuDiagnostics(): String {
+        val probe = probeShizuku(true)
+        return "授权诊断：${Privilege.diagnose()}，执行探针=${if (probe) "可用" else "不可用"}"
+    }
 
     fun requestShizukuPermission(requestCode: Int) = Privilege.requestPermission(requestCode)
 
@@ -84,8 +124,11 @@ object KeepAlive {
         }
     }
 
-    private fun runShizuku(cmd: String): ShellResult {
-        if (!isShizukuGranted()) return ShellResult(-1, "Shizuku 未授权")
+    private fun runShizuku(cmd: String): ShellResult = runShizukuRaw(cmd, 8000L)
+
+    /** 通过 binder 直接执行命令；不检查 API 授权缓存，是否允许由服务端决定 */
+    private fun runShizukuRaw(cmd: String, timeoutMs: Long): ShellResult {
+        if (!Privilege.isAlive()) return ShellResult(-1, "Shizuku / MonetSU binder 未连接")
         return try {
             val binder = Privilege.getBinder() ?: return ShellResult(-1, "Shizuku / MonetSU binder 不可用")
             val service = IShizukuService.Stub.asInterface(ShizukuBinderWrapper(binder))
@@ -108,7 +151,19 @@ object KeepAlive {
             }.apply { isDaemon = true }
             t1.start()
             t2.start()
-            val code = proc.waitFor()
+            var code = -1
+            val waiter = Thread {
+                try {
+                    code = proc.waitFor()
+                } catch (_: Throwable) {
+                }
+            }.apply { isDaemon = true }
+            waiter.start()
+            waiter.join(timeoutMs)
+            if (waiter.isAlive) {
+                try { proc.destroy() } catch (_: Throwable) {}
+                code = -1
+            }
             t1.join(800)
             t2.join(800)
             val text = outSb.toString().ifBlank { errSb.toString() }

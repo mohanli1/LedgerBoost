@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import moe.shizuku.server.IShizukuService
 import rikka.shizuku.Shizuku
 
 /**
@@ -64,10 +65,52 @@ object Privilege {
         false
     }
 
-    fun isGranted(): Boolean = try {
-        isAlive() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+    fun isGranted(): Boolean {
+        if (!isAlive()) return false
+        // 先直接问 binder，绕过 Shizuku 客户端静态缓存
+        if (checkGrantedDirect()) return true
+        return try {
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** 直接调用 IShizukuService.checkSelfPermission()，不经过 Shizuku 的静态缓存 */
+    fun checkGrantedDirect(): Boolean = try {
+        val b = getBinder() ?: return false
+        IShizukuService.Stub.asInterface(b).checkSelfPermission()
     } catch (_: Throwable) {
         false
+    }
+
+    /** 一次性诊断文本，用于排查「管理器显示已授权但应用读不到」 */
+    fun diagnose(): String {
+        val alive = isAlive()
+        val binder = getBinder()
+        val apiGranted = try {
+            if (alive) Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED else false
+        } catch (t: Throwable) {
+            false
+        }
+        val sb = StringBuilder()
+        sb.append("binder=").append(if (binder != null) "有" else "无")
+        sb.append(", ping=").append(alive)
+        sb.append(", API授权=").append(apiGranted)
+        if (binder != null) {
+            try {
+                val s = IShizukuService.Stub.asInterface(binder)
+                val self = try { s.checkSelfPermission() } catch (t: Throwable) { null }
+                val uid = try { s.getUid() } catch (t: Throwable) { -1 }
+                val ver = try { s.getVersion() } catch (t: Throwable) { -1 }
+                sb.append(", 直连授权=").append(self)
+                sb.append(", serverUid=").append(uid)
+                sb.append(", api=").append(ver)
+            } catch (t: Throwable) {
+                sb.append(", 直连异常=").append(t.javaClass.simpleName).append(':').append(t.message)
+            }
+        }
+        return sb.toString()
     }
 
     /** 发起授权申请；MonetSU 会弹出它自己的授权确认界面，结果通过同一个回调返回 */

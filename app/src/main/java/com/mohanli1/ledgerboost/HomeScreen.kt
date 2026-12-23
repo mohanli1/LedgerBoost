@@ -659,7 +659,7 @@ fun HomeScreen() {
                                 if (launchTrigger && triggerSource != AppPrefs.SOURCE_SHORTCUT) {
                                     Spacer(Modifier.height(12.dp))
                                     Text(
-                                        "「打开应用即触发」已开启，但当前使用方式是「静音触发」，启动应用不会触发。",
+                                        "「打开应用即触发」已开启，但当前是「静音触发」，启动应用不会触发。",
                                         fontSize = 12.sp,
                                         color = WarnColor,
                                         lineHeight = 17.sp
@@ -677,341 +677,293 @@ fun HomeScreen() {
                             }
                         }
 
-                        // ② 方式一：静音触发
+                        // ② 触发方式（分段切换，只显示当前方式）
                         Card {
                             Column(Modifier.padding(16.dp)) {
-                                MethodHeader(
-                                    selected = triggerSource == AppPrefs.SOURCE_SILENT,
-                                    title = "方式一 · 静音触发",
-                                    subtitle = "背部轻敲 / AI 键在系统里设为「静音」",
-                                    onClick = {
-                                        triggerSource = AppPrefs.SOURCE_SILENT
-                                        AppPrefs.setTriggerSource(ctx, triggerSource)
-                                        if (launchTrigger) {
-                                            Toast.makeText(
-                                                ctx,
-                                                "已切到静音触发；「打开应用即触发」仍开启，切回方式二才生效",
-                                                Toast.LENGTH_LONG
-                                            ).show()
+                                Text("触发方式", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "二选一：静音触发适合把按键/背部轻敲设为「静音」的机型；快捷方式适合能直接打开应用或快捷方式的机型。",
+                                    fontSize = 12.sp,
+                                    color = summaryColor,
+                                    lineHeight = 17.sp
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                SegmentedTabs(
+                                    tabs = listOf("静音触发", "快捷方式 / 打开应用"),
+                                    selected = if (triggerSource == AppPrefs.SOURCE_SILENT) 0 else 1,
+                                    onSelect = { idx ->
+                                        val target = if (idx == 0) AppPrefs.SOURCE_SILENT else AppPrefs.SOURCE_SHORTCUT
+                                        if (target != triggerSource) {
+                                            triggerSource = target
+                                            AppPrefs.setTriggerSource(ctx, target)
+                                            if (target == AppPrefs.SOURCE_SILENT && launchTrigger) {
+                                                Toast.makeText(
+                                                    ctx,
+                                                    "已切到静音触发；「打开应用即触发」仍开启，切回方式二才生效",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
                                         }
                                     }
                                 )
                                 Spacer(Modifier.height(10.dp))
-                                Text(
-                                    "系统把铃声切成静音（或振动）时触发，随即还原铃声再执行动作。不要求按键能绑定应用，适合只能把背部轻敲或按键设为「静音」的机型。",
-                                    fontSize = 12.sp,
-                                    color = summaryColor,
-                                    lineHeight = 18.sp
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            MiuixTheme.colorScheme.surfaceContainerHigh,
-                                            RoundedCornerShape(12.dp)
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
-                                    Text(
-                                        text = "静音触发 · 三步",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = primary
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    LaunchStep(
-                                        index = 1,
-                                        title = "系统里绑定「静音」",
-                                        body = "把背部轻敲或 AI 键设为「静音」或「切换响铃、振动和静音」；小米在 背部轻敲，OPPO / 一加在 快捷键 → 声音与振动。"
-                                    )
-                                    LaunchStep(
-                                        index = 2,
-                                        title = "开好无障碍与勿扰权限",
-                                        body = if (serviceEnabled && dndItem.level == PermissionChecks.Level.OK) {
-                                            "已就绪：无障碍运行中，勿扰权限已允许"
-                                        } else {
-                                            "到「权限」页开启无障碍服务和勿扰权限，并允许「后台弹出界面」，否则静音后无法还原铃声或拉不起记账 App"
-                                        }
-                                    )
-                                    LaunchStep(
-                                        index = 3,
-                                        title = "轻敲两下验证",
-                                        body = "轻敲会切换铃声模式，触发后自动还原；长期静音/振动下也能轻敲触发。没反应就到「关于」页看日志。"
-                                    )
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                SuperSwitch(
-                                    title = "兼容振动触发",
-                                    summary = "铃声变成振动也算触发（部分机型静音动作实际落到振动）",
-                                    checked = vibrateCompat,
-                                    onCheckedChange = {
-                                        vibrateCompat = it
-                                        AppPrefs.setVibrateCompatEnabled(ctx, it)
-                                    },
-                                    insideMargin = DpSize(0.dp, 12.dp)
-                                )
-                                SuperSwitch(
-                                    title = "防误触抑制",
-                                    summary = "音量键或控制中心等系统界面操作导致的静音不触发",
-                                    checked = manualGuard,
-                                    onCheckedChange = {
-                                        manualGuard = it
-                                        AppPrefs.setManualGuardEnabled(ctx, it)
-                                    },
-                                    insideMargin = DpSize(0.dp, 12.dp)
-                                )
-                                SuperSwitch(
-                                    title = "静音/振动下轻敲也触发",
-                                    summary = "小米背部轻敲「静音」是切换式：已静音或振动时再敲会切回响铃。开启后这种变化也触发动作，并自动设回原来的静音/振动",
-                                    checked = reverseTrigger,
-                                    onCheckedChange = {
-                                        reverseTrigger = it
-                                        AppPrefs.setReverseTriggerEnabled(ctx, it)
-                                    },
-                                    insideMargin = DpSize(0.dp, 12.dp)
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                UsageBox(
-                                    title = "机型设置与前提",
-                                    steps = listOf(
-                                        "小米 / Redmi（HyperOS、MIUI）" to
-                                                "设置 → 更多设置 → 快捷手势 → 背部轻敲 → 轻敲两下 → 选「静音」或「切换响铃、振动和静音」。",
-                                        "OPPO / 一加（AI 键 / 快捷键）" to
-                                                "设置 → 快捷键（或按钮与手势）→ 按键功能选「声音与振动」。若为循环切换，确认响铃的下一档是振动或静音。",
-                                        "其他机型" to
-                                                "任何能把背部轻敲、侧边栏或通知栏磁贴映射为「静音」的手机都能用。没有这类操作的机型请用方式二。",
-                                        "前提" to
-                                                "轻敲会切换铃声模式，触发后自动还原为敲之前的状态；开启「静音/振动下轻敲也触发」后，长期静音或振动时轻敲同样有效。本方式始终需要开启无障碍。"
-                                    )
-                                )
-                            }
-                        }
 
-                        // ③ 方式二：快捷方式 / 打开应用触发
-                        Card {
-                            Column(Modifier.padding(16.dp)) {
-                                MethodHeader(
-                                    selected = triggerSource == AppPrefs.SOURCE_SHORTCUT,
-                                    title = "方式二 · 快捷方式 / 打开应用触发",
-                                    subtitle = "背部轻敲、AI 键直接打开本应用或绑定的快捷方式",
-                                    onClick = {
-                                        triggerSource = AppPrefs.SOURCE_SHORTCUT
-                                        AppPrefs.setTriggerSource(ctx, triggerSource)
-                                    }
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    "不经过铃声。vivo（OriginOS）等机型的背部轻敲可以直接打开自定义应用或快捷方式，部分机型的 AI 键也能绑定应用或快捷方式，都走这一种。",
-                                    fontSize = 12.sp,
-                                    color = summaryColor,
-                                    lineHeight = 18.sp
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            MiuixTheme.colorScheme.surfaceContainerHigh,
-                                            RoundedCornerShape(12.dp)
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
+                                if (triggerSource == AppPrefs.SOURCE_SILENT) {
                                     Text(
-                                        text = "打开应用跳转 · 三步",
+                                        "系统把铃声切成静音（或振动）时触发，随即还原铃声再执行动作。不要求按键能绑定应用，适合小米 / OPPO / 一加等把背部轻敲或按键设为「静音」的机型。",
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = primary
+                                        color = summaryColor,
+                                        lineHeight = 18.sp
                                     )
                                     Spacer(Modifier.height(4.dp))
-                                    LaunchStep(
-                                        index = 1,
-                                        title = "系统里绑定「打开应用」",
-                                        body = "把背部轻敲或 AI 键设为「打开应用」，选择「记账增强」。"
-                                    )
-                                    LaunchStep(
-                                        index = 2,
-                                        title = "开启下方「打开应用即触发」",
-                                        body = if (launchTrigger) "已开启：启动应用会直接执行动作并退出" else "未开启：开启前会先确认回设置页的方法并做前置检查"
-                                    )
-                                    LaunchStep(
-                                        index = 3,
-                                        title = "按一下按键验证",
-                                        body = "或点顶部「测试一次」；没反应就到「关于」页看是什么原因。"
-                                    )
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                SuperSwitch(
-                                    title = "打开应用即触发",
-                                    summary = if (launchTrigger) {
-                                        "启动本应用（含背部轻敲 / AI 键设为「打开记账增强」）会立即执行动作并退出；回设置请长按图标选「设置」"
-                                    } else {
-                                        "开启后，系统按键只能设成「打开应用」也能触发：启动即执行动作并自动退出"
-                                    },
-                                    checked = launchTrigger,
-                                    onCheckedChange = { checked ->
-                                        if (checked) {
-                                            showLaunchDialog = true
-                                        } else {
-                                            launchTrigger = false
-                                            AppPrefs.setLaunchTriggerEnabled(ctx, false)
-                                            Toast.makeText(ctx, "已关闭：启动应用进入设置页", Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    insideMargin = DpSize(0.dp, 12.dp)
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            MiuixTheme.colorScheme.surfaceContainerHigh,
-                                            RoundedCornerShape(12.dp)
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
-                                    Text(
-                                        text = "前置检查",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = primary
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    CheckRow(
-                                        ok = !shotBlocked,
-                                        label = "动作与无障碍",
-                                        text = when {
-                                            actionMode == AppPrefs.ACTION_LINK -> "快捷指令 · 不需要无障碍"
-                                            serviceEnabled -> "分享截图 · 无障碍已开启"
-                                            else -> "分享截图 · 无障碍未开启，触发会失败"
-                                        }
-                                    )
-                                    CheckRow(
-                                        ok = when {
-                                            actionMode == AppPrefs.ACTION_LINK -> linkResolvable
-                                            targetPkg.isBlank() -> true
-                                            targetInstalled == true -> true
-                                            else -> false
+                                    SuperSwitch(
+                                        title = "兼容振动触发",
+                                        summary = "铃声变成振动也算触发（部分机型「静音」实际落到振动）",
+                                        checked = vibrateCompat,
+                                        onCheckedChange = {
+                                            vibrateCompat = it
+                                            AppPrefs.setVibrateCompatEnabled(ctx, it)
                                         },
-                                        label = "目标应用",
-                                        text = if (actionMode == AppPrefs.ACTION_LINK) {
-                                            if (linkResolvable) "可处理快捷指令：${appliedDeepLink.ifBlank { AppPrefs.DEFAULT_DEEPLINK }}"
-                                            else "未找到能处理该快捷指令的 App"
-                                        } else {
-                                            when {
-                                                targetPkg.isBlank() -> "未填写包名，触发时弹出系统分享面板"
-                                                targetInstalled == true -> "已安装 $targetPkg"
-                                                else -> "未检测到 $targetPkg"
-                                            }
-                                        }
+                                        insideMargin = DpSize(0.dp, 10.dp)
                                     )
-                                    if (linkIsLikeJz) {
-                                        CheckRow(
-                                            ok = likeJzReady,
-                                            label = "Like记账 识屏",
-                                            text = if (likeJzReady) {
-                                                "「自动记账」无障碍已开启；还需在 Like记账 内配置 AI 模型并允许悬浮窗"
-                                            } else {
-                                                "未开启「Like记账 · 自动记账」无障碍，识屏不会生效"
-                                            }
-                                        )
-                                        Row(
+                                    SuperSwitch(
+                                        title = "防误触抑制",
+                                        summary = "音量键或控制中心等系统界面操作不触发",
+                                        checked = manualGuard,
+                                        onCheckedChange = {
+                                            manualGuard = it
+                                            AppPrefs.setManualGuardEnabled(ctx, it)
+                                        },
+                                        insideMargin = DpSize(0.dp, 10.dp)
+                                    )
+                                    SuperSwitch(
+                                        title = "静音/振动下轻敲也触发",
+                                        summary = "已静音或振动时，轻敲切回响铃也触发并自动设回静音",
+                                        checked = reverseTrigger,
+                                        onCheckedChange = {
+                                            reverseTrigger = it
+                                            AppPrefs.setReverseTriggerEnabled(ctx, it)
+                                        },
+                                        insideMargin = DpSize(0.dp, 10.dp)
+                                    )
+                                    var silentHelpOpen by remember { mutableStateOf(false) }
+                                    Spacer(Modifier.height(4.dp))
+                                    FoldHeader(
+                                        title = "静音触发怎么设置",
+                                        open = silentHelpOpen,
+                                        onToggle = { silentHelpOpen = !silentHelpOpen }
+                                    )
+                                    if (silentHelpOpen) {
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(start = 85.dp, top = 2.dp, bottom = 4.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                .background(
+                                                    MiuixTheme.colorScheme.surfaceContainerHigh,
+                                                    RoundedCornerShape(12.dp)
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 10.dp)
                                         ) {
-                                            SmallButton(
-                                                text = "Like记账 权限",
-                                                onClick = {
-                                                    openPackageDetails(ctx, ActionLauncher.LIKEJZ_PACKAGE)
+                                            LaunchStep(
+                                                index = 1,
+                                                title = "系统里绑定「静音」",
+                                                body = "背部轻敲或 AI 键设为「静音」或「切换响铃、振动和静音」。小米在 设置 → 更多设置 → 快捷手势 → 背部轻敲；OPPO / 一加在 设置 → 快捷键 → 声音与振动。"
+                                            )
+                                            LaunchStep(
+                                                index = 2,
+                                                title = "开好无障碍与勿扰权限",
+                                                body = if (serviceEnabled && dndItem.level == PermissionChecks.Level.OK) {
+                                                    "已就绪：无障碍运行中，勿扰权限已允许"
+                                                } else {
+                                                    "到「权限」页开启无障碍服务和勿扰权限，并允许「后台弹出界面」，否则无法还原铃声或拉不起记账 App"
                                                 }
                                             )
-                                            SmallButton(
-                                                text = "$managerName 授权保活",
-                                                onClick = {
-                                                    if (!shizukuGranted) {
-                                                        Toast.makeText(
-                                                            ctx,
-                                                            "请先在「保活」页授权 $managerName",
-                                                            Toast.LENGTH_SHORT
-                                                        ).show()
-                                                        KeepAlive.requestShizukuPermission(REQUEST_SHIZUKU)
-                                                    } else if (busy.isEmpty()) {
-                                                        scope.launch {
-                                                            busy = "Like记账 授权"
-                                                            val res = withContext(Dispatchers.IO) {
-                                                                val r = KeepAlive.grantWriteSecureSettings(
-                                                                    ActionLauncher.LIKEJZ_PACKAGE
-                                                                )
-                                                                val ok = KeepAlive.hasWriteSecureSettings(
-                                                                    ActionLauncher.LIKEJZ_PACKAGE
-                                                                )
-                                                                r to ok
-                                                            }
-                                                            busy = ""
-                                                            val ok = res.second
-                                                            val out = res.first.out.ifBlank {
-                                                                if (res.first.code == 0) "已授权" else "code=${res.first.code}"
-                                                            }
-                                                            LedgerAccessibilityService.addEvent(
-                                                                "$managerName 为 Like记账 授予 WRITE_SECURE_SETTINGS：" +
-                                                                        if (ok) "成功" else "未生效（$out）"
-                                                            )
-                                                            Toast.makeText(
-                                                                ctx,
-                                                                if (ok) "已为 Like记账 授予保活权限" else "授权未生效：$out",
-                                                                Toast.LENGTH_LONG
-                                                            ).show()
-                                                        }
+                                            LaunchStep(
+                                                index = 3,
+                                                title = "轻敲两下验证",
+                                                body = "轻敲会切换铃声模式，触发后自动还原；长期静音/振动下也能轻敲触发。没反应先看「关于」页日志。"
+                                            )
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                "其他机型：任何能把背部轻敲、侧边栏或通知栏磁贴映射为「静音」的手机都能用；没有这类操作的机型请用「快捷方式 / 打开应用」。本方式始终需要无障碍服务。",
+                                                fontSize = 11.sp,
+                                                lineHeight = 16.sp,
+                                                color = summaryColor
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        "不经过铃声。vivo（OriginOS）等机型的背部轻敲可直接打开自定义应用或快捷方式，部分机型的 AI 键也能绑定应用或快捷方式。",
+                                        fontSize = 12.sp,
+                                        color = summaryColor,
+                                        lineHeight = 18.sp
+                                    )
+                                    SuperSwitch(
+                                        title = "打开应用即触发",
+                                        summary = if (launchTrigger) {
+                                            "启动本应用（含背部轻敲 / AI 键设为「打开记账增强」）会立即执行动作并退出；回设置请长按图标选「设置」"
+                                        } else {
+                                            "系统只能设成「打开应用」时用：启动即执行动作并自动退出"
+                                        },
+                                        checked = launchTrigger,
+                                        onCheckedChange = { checked ->
+                                            if (checked) {
+                                                showLaunchDialog = true
+                                            } else {
+                                                launchTrigger = false
+                                                AppPrefs.setLaunchTriggerEnabled(ctx, false)
+                                                Toast.makeText(ctx, "已关闭：启动应用进入设置页", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        insideMargin = DpSize(0.dp, 12.dp)
+                                    )
+                                    var shortcutHelpOpen by remember { mutableStateOf(false) }
+                                    Spacer(Modifier.height(4.dp))
+                                    FoldHeader(
+                                        title = "前置检查与用法",
+                                        subtitle = if (launchIssues.isEmpty()) {
+                                            "当前配置没有发现问题，点击展开详情"
+                                        } else {
+                                            "有 ${launchIssues.size} 项需要处理，点击查看"
+                                        },
+                                        open = shortcutHelpOpen,
+                                        onToggle = { shortcutHelpOpen = !shortcutHelpOpen }
+                                    )
+                                    if (shortcutHelpOpen) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(
+                                                    MiuixTheme.colorScheme.surfaceContainerHigh,
+                                                    RoundedCornerShape(12.dp)
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                        ) {
+                                            CheckRow(
+                                                ok = !shotBlocked,
+                                                label = "动作与无障碍",
+                                                text = when {
+                                                    actionMode == AppPrefs.ACTION_LINK -> "快捷指令 · 不需要无障碍"
+                                                    serviceEnabled -> "分享截图 · 无障碍已开启"
+                                                    else -> "分享截图 · 无障碍未开启，触发会失败"
+                                                }
+                                            )
+                                            CheckRow(
+                                                ok = when {
+                                                    actionMode == AppPrefs.ACTION_LINK -> linkResolvable
+                                                    targetPkg.isBlank() -> true
+                                                    targetInstalled == true -> true
+                                                    else -> false
+                                                },
+                                                label = "目标应用",
+                                                text = if (actionMode == AppPrefs.ACTION_LINK) {
+                                                    if (linkResolvable) "可处理快捷指令：${appliedDeepLink.ifBlank { AppPrefs.DEFAULT_DEEPLINK }}"
+                                                    else "未找到能处理该快捷指令的 App"
+                                                } else {
+                                                    when {
+                                                        targetPkg.isBlank() -> "未填写包名，触发时弹出系统分享面板"
+                                                        targetInstalled == true -> "已安装 $targetPkg"
+                                                        else -> "未检测到 $targetPkg"
                                                     }
                                                 }
                                             )
+                                            if (linkIsLikeJz) {
+                                                CheckRow(
+                                                    ok = likeJzReady,
+                                                    label = "Like记账 识屏",
+                                                    text = if (likeJzReady) {
+                                                        "「自动记账」无障碍已开启；还需在 Like记账 内配置 AI 模型并允许悬浮窗"
+                                                    } else {
+                                                        "未开启「Like记账 · 自动记账」无障碍，识屏不会生效"
+                                                    }
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    SmallButton(
+                                                        text = "Like记账 权限",
+                                                        onClick = {
+                                                            openPackageDetails(ctx, ActionLauncher.LIKEJZ_PACKAGE)
+                                                        }
+                                                    )
+                                                    SmallButton(
+                                                        text = "$managerName 授权保活",
+                                                        onClick = {
+                                                            if (!shizukuGranted) {
+                                                                Toast.makeText(
+                                                                    ctx,
+                                                                    "请先在「保活」页授权 $managerName",
+                                                                    Toast.LENGTH_SHORT
+                                                                ).show()
+                                                                KeepAlive.requestShizukuPermission(REQUEST_SHIZUKU)
+                                                            } else if (busy.isEmpty()) {
+                                                                scope.launch {
+                                                                    busy = "Like记账 授权"
+                                                                    val res = withContext(Dispatchers.IO) {
+                                                                        val r = KeepAlive.grantWriteSecureSettings(
+                                                                            ActionLauncher.LIKEJZ_PACKAGE
+                                                                        )
+                                                                        val ok = KeepAlive.hasWriteSecureSettings(
+                                                                            ActionLauncher.LIKEJZ_PACKAGE
+                                                                        )
+                                                                        r to ok
+                                                                    }
+                                                                    busy = ""
+                                                                    val ok = res.second
+                                                                    val out = res.first.out.ifBlank {
+                                                                        if (res.first.code == 0) "已授权" else "code=${res.first.code}"
+                                                                    }
+                                                                    LedgerAccessibilityService.addEvent(
+                                                                        "$managerName 为 Like记账 授予 WRITE_SECURE_SETTINGS：" +
+                                                                                if (ok) "成功" else "未生效（$out）"
+                                                                    )
+                                                                    Toast.makeText(
+                                                                        ctx,
+                                                                        if (ok) "已为 Like记账 授予保活权限" else "授权未生效：$out",
+                                                                        Toast.LENGTH_LONG
+                                                                    ).show()
+                                                                }
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                                Spacer(Modifier.height(6.dp))
+                                                Text(
+                                                    "没有 Shizuku / MonetSU 也能防杀后台：「Like记账 权限」里把电池设为「无限制」、允许自启动 / 关联启动 / 后台弹出界面 / 悬浮窗，并锁定最近任务卡片。",
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 16.sp,
+                                                    color = summaryColor
+                                                )
+                                            }
+                                            CheckRow(
+                                                ok = true,
+                                                label = "回设置页",
+                                                text = "长按图标 →「设置」；或 系统设置 → 无障碍 → 记账增强 → 设置"
+                                            )
+                                            Spacer(Modifier.height(4.dp))
+                                            UsageBox(
+                                                steps = listOf(
+                                                    "背部轻敲 / AI 键直接打开应用" to
+                                                            "系统设置里设为「打开应用 → 记账增强」，再打开上面的「打开应用即触发」。",
+                                                    "绑定桌面快捷方式" to
+                                                            "长按桌面图标有「立即记账」「截图记账」「快捷指令记账」「设置」四个快捷方式，可直接绑到按键。",
+                                                    "回到设置页" to
+                                                            "长按图标选「设置」；或 系统设置 → 无障碍 → 记账增强 → 设置。"
+                                                )
+                                            )
                                         }
-                                        Text(
-                                            "没有 Shizuku / MonetSU 也能防杀后台：在「Like记账 权限」里把电池 / 耗电设为「允许后台高耗电」或「无限制」，允许自启动、关联启动、后台弹出界面、悬浮窗；再在最近任务里锁定 Like记账 的卡片。无障碍被关掉后，到 系统设置 → 无障碍 重新打开 Like记账 的「自动记账」。有 Shizuku / MonetSU 时，再用「授权保活」给 Like记账 授予安全设置权限。",
-                                            fontSize = 11.sp,
-                                            lineHeight = 16.sp,
-                                            color = summaryColor,
-                                            modifier = Modifier.padding(start = 85.dp, bottom = 2.dp)
-                                        )
-                                        Text(
-                                            "说明：快捷指令由系统直接跳转，不依赖记账增强的无障碍或 Shizuku；无障碍只在「分享截图」模式和日志确认 Like记账 识屏结果时用到。",
-                                            fontSize = 11.sp,
-                                            lineHeight = 16.sp,
-                                            color = summaryColor,
-                                            modifier = Modifier.padding(start = 85.dp, bottom = 4.dp)
-                                        )
                                     }
-                                    CheckRow(
-                                        ok = true,
-                                        label = "回设置页",
-                                        text = "长按图标 →「设置」；或 系统设置 → 无障碍 → 记账增强 → 设置"
-                                    )
                                 }
-                                Spacer(Modifier.height(6.dp))
-                                UsageBox(
-                                    steps = listOf(
-                                        "背部轻敲 / AI 键直接打开应用" to
-                                                "在系统设置里把背部轻敲或 AI 键设为「打开应用」，选择「记账增强」，然后打开上面的「打开应用即触发」。启动瞬间就会执行当前动作并退出。",
-                                        "绑定快捷方式" to
-                                                "长按桌面图标会有「立即记账」「截图记账」「快捷指令记账」「设置」四个快捷方式；系统允许绑定快捷方式时，直接把这些快捷方式绑到按键或桌面。这种用法不需要打开「打开应用即触发」。",
-                                        "回到设置页" to
-                                                "开启「打开应用即触发」后，从桌面点图标也会直接触发。要进设置页，长按图标选「设置」；找不到快捷方式时，可从 系统设置 → 无障碍 → 记账增强 → 设置 进入。",
-                                        "优点" to
-                                                "不依赖铃声状态，误触少；动作选「快捷指令」时完全不需要无障碍，应用被系统清理也能直接跳转。"
-                                    )
-                                )
                             }
                         }
 
-                        // ④ 执行动作
+                        // ③ 执行动作
                         Card {
                             Column(Modifier.padding(16.dp)) {
                                 Text("执行动作", fontSize = 16.sp, fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "两种触发方式都可以配这两种动作：捷径直达记一笔，或截屏交给记账 App 识别。",
+                                    "两种触发方式都能配这两种动作：快捷指令直达，或截屏交给记账 App 识别。",
                                     fontSize = 12.sp,
                                     color = summaryColor,
                                     lineHeight = 17.sp
@@ -1025,62 +977,7 @@ fun HomeScreen() {
                                         AppPrefs.setActionMode(ctx, actionMode)
                                     }
                                 )
-                                Spacer(Modifier.height(10.dp))
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            MiuixTheme.colorScheme.surfaceContainerHigh,
-                                            RoundedCornerShape(12.dp)
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
-                                    Text(
-                                        text = if (actionMode == AppPrefs.ACTION_LINK) "快捷指令 · 三步" else "分享截图 · 三步",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = primary
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    if (actionMode == AppPrefs.ACTION_LINK) {
-                                        LaunchStep(
-                                            index = 1,
-                                            title = "确认快捷指令地址",
-                                            body = "默认 likejz://ai-scan 是 Like记账 的「AI 一键识屏」快捷指令；换用其他支持的记账软件时改成它提供的地址。"
-                                        )
-                                        LaunchStep(
-                                            index = 2,
-                                            title = "在 Like记账 里准备好识屏",
-                                            body = "Like记账 必须先开启「Like记账 · 自动记账」无障碍并配置 AI 模型，否则触发后没有反应（下方前置检查会显示状态）。"
-                                        )
-                                        LaunchStep(
-                                            index = 3,
-                                            title = "点顶部「测试一次」",
-                                            body = "Like记账 会在当前画面上弹出识屏悬浮窗，不会跳到 Like记账 界面；出现悬浮窗就说明配好了。整个动作不需要记账增强自己的无障碍。"
-                                        )
-                                    } else {
-                                        LaunchStep(
-                                            index = 1,
-                                            title = "填好目标记账 App",
-                                            body = "默认 com.zyydxs.likejz 对应 Like记账；换用其他支持的记账软件时改成它的包名，留空则每次弹出系统分享面板。"
-                                        )
-                                        LaunchStep(
-                                            index = 2,
-                                            title = "开启无障碍服务",
-                                            body = if (serviceEnabled) {
-                                                "已开启：截屏接口就绪"
-                                            } else {
-                                                "到「权限」页开启；没有它无法截屏。支付、密码页面受系统保护，截不到内容。"
-                                            }
-                                        )
-                                        LaunchStep(
-                                            index = 3,
-                                            title = "调好参数并测试",
-                                            body = "延迟用来等系统音量条消失；点顶部「测试一次」会截取当前屏幕并发送给目标 App。"
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(10.dp))
+                                Spacer(Modifier.height(12.dp))
 
                                 if (actionMode == AppPrefs.ACTION_LINK) {
                                     Text(
@@ -1104,7 +1001,7 @@ fun HomeScreen() {
                                     Spacer(Modifier.height(6.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            "改完点「确定」才会切换；触发后直接打开这个地址，不截屏。",
+                                            "改完点「确定」才会切换；默认只为 Like记账 提供。",
                                             fontSize = 11.sp,
                                             color = summaryColor,
                                             lineHeight = 16.sp,
@@ -1130,13 +1027,47 @@ fun HomeScreen() {
                                         lineHeight = 18.sp,
                                         color = if (linkResolvable) primary else ErrColor
                                     )
-                                    Spacer(Modifier.height(4.dp))
+                                    Spacer(Modifier.height(2.dp))
                                     Text(
                                         "默认 likejz://ai-scan 只交给 Like记账；其他软件换成它提供的地址即可，是否跳转与「分享截图」的目标包名无关。",
                                         fontSize = 11.sp,
                                         color = summaryColor,
                                         lineHeight = 16.sp
                                     )
+                                    var linkHelpOpen by remember { mutableStateOf(false) }
+                                    Spacer(Modifier.height(4.dp))
+                                    FoldHeader(
+                                        title = "快捷指令怎么用",
+                                        open = linkHelpOpen,
+                                        onToggle = { linkHelpOpen = !linkHelpOpen }
+                                    )
+                                    if (linkHelpOpen) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(
+                                                    MiuixTheme.colorScheme.surfaceContainerHigh,
+                                                    RoundedCornerShape(12.dp)
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                        ) {
+                                            LaunchStep(
+                                                index = 1,
+                                                title = "确认快捷指令地址",
+                                                body = "默认 likejz://ai-scan 是 Like记账 的「AI 一键识屏」；换用其他记账软件时改成它提供的地址。"
+                                            )
+                                            LaunchStep(
+                                                index = 2,
+                                                title = "在 Like记账 里准备好识屏",
+                                                body = "Like记账 需先开启「自动记账」无障碍并配置 AI 模型，否则触发后没有反应。"
+                                            )
+                                            LaunchStep(
+                                                index = 3,
+                                                title = "点顶部「测试一次」",
+                                                body = "Like记账 会在当前画面弹出识屏悬浮窗，不会跳到 Like记账 界面；出现悬浮窗就说明配好了。"
+                                            )
+                                        }
+                                    }
                                 } else {
                                     Text(
                                         "目标记账 App 包名",
@@ -1159,7 +1090,7 @@ fun HomeScreen() {
                                     Spacer(Modifier.height(6.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            "改完点「确定」才会切换；留空 = 每次弹出系统分享面板自己选记账 App。",
+                                            "改完点「确定」才会切换；留空 = 每次弹出系统分享面板。",
                                             fontSize = 11.sp,
                                             color = summaryColor,
                                             lineHeight = 16.sp,
@@ -1187,109 +1118,166 @@ fun HomeScreen() {
                                         lineHeight = 18.sp,
                                         color = if (targetInstalled == false) ErrColor else primary
                                     )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        "默认 com.zyydxs.likejz 对应 Like记账；目标软件需支持从外部接收图片分享。",
+                                        fontSize = 11.sp,
+                                        color = summaryColor,
+                                        lineHeight = 16.sp
+                                    )
+
+                                    var advancedOpen by remember { mutableStateOf(false) }
+                                    var shotHelpOpen by remember { mutableStateOf(false) }
                                     Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        "默认 com.zyydxs.likejz 对应 Like记账；目标记账软件需支持从外部接收图片分享（截图记账）。",
-                                        fontSize = 11.sp,
-                                        color = summaryColor,
-                                        lineHeight = 16.sp
+                                    FoldHeader(
+                                        title = "截图参数（延迟 / 压缩）",
+                                        subtitle = "当前：延迟 ${delayMs}ms · 长边 $maxEdge · 质量 $quality",
+                                        open = advancedOpen,
+                                        onToggle = { advancedOpen = !advancedOpen }
                                     )
-
-                                    Spacer(Modifier.height(12.dp))
-                                    HorizontalDivider(
-                                        thickness = 0.5.dp,
-                                        color = MiuixTheme.colorScheme.outline
-                                    )
-                                    Spacer(Modifier.height(12.dp))
-
-                                    Text("动作延迟", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                    Spacer(Modifier.height(6.dp))
-                                    val delayOptions = listOf(0, 100, 150, 300)
-                                    SegmentedTabs(
-                                        tabs = delayOptions.map { "${it}ms" },
-                                        selected = delayOptions.indexOf(delayMs).coerceAtLeast(0),
-                                        onSelect = { idx ->
-                                            delayMs = delayOptions[idx]
-                                            AppPrefs.setDelayMs(ctx, delayMs)
+                                    if (advancedOpen) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(
+                                                    MiuixTheme.colorScheme.surfaceContainerHigh,
+                                                    RoundedCornerShape(12.dp)
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                        ) {
+                                            Text("动作延迟", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                            Spacer(Modifier.height(4.dp))
+                                            val delayOptions = listOf(0, 100, 150, 300)
+                                            SegmentedTabs(
+                                                tabs = delayOptions.map { "${it}ms" },
+                                                selected = delayOptions.indexOf(delayMs).coerceAtLeast(0),
+                                                onSelect = { idx ->
+                                                    delayMs = delayOptions[idx]
+                                                    AppPrefs.setDelayMs(ctx, delayMs)
+                                                }
+                                            )
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                "静音触发后等一小会儿再执行，避免把系统音量条截进画面。",
+                                                fontSize = 11.sp,
+                                                color = summaryColor,
+                                                lineHeight = 16.sp
+                                            )
+                                            Spacer(Modifier.height(10.dp))
+                                            Text("压缩长边", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                            Spacer(Modifier.height(4.dp))
+                                            val edgeOptions = listOf(1280, 1600, 2048)
+                                            SegmentedTabs(
+                                                tabs = edgeOptions.map { it.toString() },
+                                                selected = edgeOptions.indexOf(maxEdge).coerceAtLeast(0),
+                                                onSelect = { idx ->
+                                                    maxEdge = edgeOptions[idx]
+                                                    AppPrefs.setMaxEdge(ctx, maxEdge)
+                                                }
+                                            )
+                                            Spacer(Modifier.height(10.dp))
+                                            Text("JPEG 质量", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                            Spacer(Modifier.height(4.dp))
+                                            val qualityOptions = listOf(80, 85, 92)
+                                            SegmentedTabs(
+                                                tabs = qualityOptions.map { it.toString() },
+                                                selected = qualityOptions.indexOf(quality).coerceAtLeast(0),
+                                                onSelect = { idx ->
+                                                    quality = qualityOptions[idx]
+                                                    AppPrefs.setQuality(ctx, quality)
+                                                }
+                                            )
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                "长边越大、质量越高，识图越准，但发送和识别会稍慢。",
+                                                fontSize = 11.sp,
+                                                color = summaryColor,
+                                                lineHeight = 16.sp
+                                            )
                                         }
+                                    }
+                                    FoldHeader(
+                                        title = "分享截图怎么用",
+                                        open = shotHelpOpen,
+                                        onToggle = { shotHelpOpen = !shotHelpOpen }
                                     )
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        "静音触发后等一小会儿再执行，避免把系统音量条截进画面；快捷方式触发不延迟。",
-                                        fontSize = 11.sp,
-                                        color = summaryColor,
-                                        lineHeight = 16.sp
-                                    )
-
-                                    Spacer(Modifier.height(12.dp))
-                                    Text("压缩长边", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                    Spacer(Modifier.height(6.dp))
-                                    val edgeOptions = listOf(1280, 1600, 2048)
-                                    SegmentedTabs(
-                                        tabs = edgeOptions.map { it.toString() },
-                                        selected = edgeOptions.indexOf(maxEdge).coerceAtLeast(0),
-                                        onSelect = { idx ->
-                                            maxEdge = edgeOptions[idx]
-                                            AppPrefs.setMaxEdge(ctx, maxEdge)
+                                    if (shotHelpOpen) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(
+                                                    MiuixTheme.colorScheme.surfaceContainerHigh,
+                                                    RoundedCornerShape(12.dp)
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                        ) {
+                                            LaunchStep(
+                                                index = 1,
+                                                title = "填好目标记账 App",
+                                                body = "默认 com.zyydxs.likejz 对应 Like记账；换用其他记账软件时改成它的包名，留空则每次弹出系统分享面板。"
+                                            )
+                                            LaunchStep(
+                                                index = 2,
+                                                title = "开启无障碍服务",
+                                                body = if (serviceEnabled) {
+                                                    "已开启：截屏接口就绪"
+                                                } else {
+                                                    "到「权限」页开启；没有它无法截屏。支付、密码页面受系统保护，截不到内容。"
+                                                }
+                                            )
+                                            LaunchStep(
+                                                index = 3,
+                                                title = "调好参数并测试",
+                                                body = "点顶部「测试一次」会截取当前屏幕并发送给目标 App。"
+                                            )
                                         }
-                                    )
-
-                                    Spacer(Modifier.height(12.dp))
-                                    Text("JPEG 质量", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                    Spacer(Modifier.height(6.dp))
-                                    val qualityOptions = listOf(80, 85, 92)
-                                    SegmentedTabs(
-                                        tabs = qualityOptions.map { it.toString() },
-                                        selected = qualityOptions.indexOf(quality).coerceAtLeast(0),
-                                        onSelect = { idx ->
-                                            quality = qualityOptions[idx]
-                                            AppPrefs.setQuality(ctx, quality)
-                                        }
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        "长边越大、质量越高，识图越准，但发送和识别会稍慢。",
-                                        fontSize = 11.sp,
-                                        color = summaryColor,
-                                        lineHeight = 16.sp
-                                    )
+                                    }
                                 }
                             }
                         }
 
-                        // ⑤ 常见问题
+                        // ④ 常见问题（默认折叠）
                         Card {
                             Column(Modifier.padding(16.dp)) {
-                                Text("常见问题", fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                                Spacer(Modifier.height(4.dp))
-                                GuideStep(
-                                    title = "触发了但没跳转",
-                                    body = "看「关于」页日志：出现「Like记账 已弹出识屏窗口」才算成功。新版日志还会记录 4.5 秒内是否出现跳板 / 窗口 / Toast 提示、当前前台应用和权限环境；若显示 Like记账 自己弹出的提示（如「请先开启 Like记账无障碍服务」），说明它的无障碍运行时没连上，到系统设置 → 无障碍 关掉再打开 Like记账 的「自动记账」即可。支付、密码等受保护页面无法识屏。"
+                                var faqOpen by remember { mutableStateOf(false) }
+                                FoldHeader(
+                                    title = "常见问题与排查",
+                                    subtitle = "触发没反应 / 没跳转 / 无障碍被关",
+                                    open = faqOpen,
+                                    onToggle = { faqOpen = !faqOpen }
                                 )
-                                GuideStep(
-                                    title = "轻敲没有触发",
-                                    body = "确认方式一已选中、手机当前不是静音，并开启「兼容振动触发」；防误触抑制会把音量键或控制中心操作当成手动静音。"
-                                )
-                                GuideStep(
-                                    title = "无障碍总被系统关掉",
-                                    body = "不用 Shizuku 也能缓解：Like记账 和 记账增强 都在电池 / 耗电管理里设为「允许后台高耗电」或「无限制」，允许自启动、关联启动、后台弹出界面，并在最近任务里锁定卡片；无障碍被关后到系统设置 → 无障碍 重新打开。已授权 Shizuku / MonetSU / Root 时，可到「保活」页开启后台守护自动修复。"
-                                )
-                                GuideStep(
-                                    title = "快捷指令需要开无障碍吗？",
-                                    body = "不需要。快捷指令由系统直接把链接交给 Like记账，跳转不经过记账增强的无障碍服务，也不需要 Shizuku / MonetSU；无障碍只用于「分享截图」模式和诊断日志确认。"
-                                )
-                                GuideStep(
-                                    title = "开了「打开应用即触发」，进不去设置了",
-                                    body = "长按桌面上的「记账增强」图标选「设置」；或从 系统设置 → 无障碍 → 记账增强 → 设置 进入。这两个入口不会被「打开应用即触发」拦截。"
-                                )
-                                Spacer(Modifier.height(10.dp))
+                                if (faqOpen) {
+                                    Column {
+                                        GuideStep(
+                                            title = "触发了但没跳转",
+                                            body = "看「关于」页日志：出现「Like记账 已弹出识屏窗口」才算成功。若显示 Like记账 自己弹出的提示（如「请先开启 Like记账无障碍服务」），到 系统设置 → 无障碍 关掉再打开 Like记账 的「自动记账」。支付、密码等受保护页面无法识屏。"
+                                        )
+                                        GuideStep(
+                                            title = "轻敲没有触发",
+                                            body = "确认已选中「静音触发」、已开启「兼容振动触发」；长期静音时还需开启「静音/振动下轻敲也触发」。防误触抑制会把音量键或控制中心操作当成手动静音。"
+                                        )
+                                        GuideStep(
+                                            title = "无障碍总被系统关掉",
+                                            body = "不用 Shizuku 也能缓解：Like记账 和 记账增强 都设为「允许后台高耗电 / 无限制」，允许自启动、关联启动、后台弹出界面，并锁定最近任务卡片；无障碍被关后到 系统设置 → 无障碍 重新打开。已授权 Shizuku / MonetSU / Root 时，可到「保活」页开启后台守护自动修复。"
+                                        )
+                                        GuideStep(
+                                            title = "快捷指令需要开无障碍吗？",
+                                            body = "不需要。快捷指令由系统直接把链接交给 Like记账，也不需要 Shizuku / MonetSU；无障碍只用于「分享截图」模式和诊断日志确认。"
+                                        )
+                                        GuideStep(
+                                            title = "开了「打开应用即触发」，进不去设置了",
+                                            body = "长按桌面上的「记账增强」图标选「设置」；或从 系统设置 → 无障碍 → 记账增强 → 设置 进入。"
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
                                 HorizontalDivider(
                                     thickness = 0.5.dp,
                                     color = MiuixTheme.colorScheme.outline
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "记账增强 v1.2.3 · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
+                                    "记账增强 v${UpdateChecker.currentVersion(ctx)} · 包名 com.mohanli1.ledgerboost · 除检查更新外不联网，数据仅保存在本机。",
                                     fontSize = 11.sp,
                                     color = summaryColor,
                                     lineHeight = 16.sp
@@ -1327,6 +1315,30 @@ fun HomeScreen() {
                                         else -> ErrColor
                                     }
                                 )
+                                if (shizukuAlive && !shizukuGranted) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(WarnColor.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            "已连上 $managerName 服务，但读不到本应用的授权记录。",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color(0xFF8A4A00),
+                                            lineHeight = 18.sp
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            "常见原因：① 管理器里的「已授权」还没同步到服务，重新点一次「授权」并在弹窗里允许；② 同时装了 Shizuku 和 MonetSU，两者授权记录独立，本应用只会连上其中一个。建议只保留一个授权管理器并重启本应用；③ 若你已在管理器里授权，可先点下方「诊断写入日志」把结果记下来。",
+                                            fontSize = 11.sp,
+                                            lineHeight = 17.sp,
+                                            color = Color(0xFF8A4A00)
+                                        )
+                                    }
+                                }
                                 StatusLine(
                                     label = "Root",
                                     value = when (rootOk) {
@@ -1366,7 +1378,14 @@ fun HomeScreen() {
                                         onClick = {
                                             try {
                                                 if (KeepAlive.isShizukuAlive()) {
-                                                    KeepAlive.requestShizukuPermission(REQUEST_SHIZUKU)
+                                                    scope.launch {
+                                                        val diag = withContext(Dispatchers.IO) {
+                                                            KeepAlive.shizukuDiagnostics()
+                                                        }
+                                                        LedgerAccessibilityService.addEvent("请求 $managerName 授权；$diag")
+                                                        KeepAlive.requestShizukuPermission(REQUEST_SHIZUKU)
+                                                        shizukuTick++
+                                                    }
                                                 } else {
                                                     Toast.makeText(
                                                         ctx,
@@ -1396,6 +1415,29 @@ fun HomeScreen() {
                                         onClick = { repairNow() },
                                         modifier = Modifier.fillMaxWidth()
                                     )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        SmallButton(
+                                            text = "诊断写入日志",
+                                            onClick = {
+                                                scope.launch {
+                                                    val text = withContext(Dispatchers.IO) {
+                                                        KeepAlive.shizukuDiagnostics()
+                                                    }
+                                                    LedgerAccessibilityService.addEvent(text)
+                                                    val granted2 = withContext(Dispatchers.IO) {
+                                                        KeepAlive.isShizukuGranted()
+                                                    }
+                                                    shizukuGranted = granted2
+                                                    shizukuTick++
+                                                    Toast.makeText(ctx, "已写入日志，可到「关于」页查看", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        )
+                                        SmallButton(
+                                            text = "打开 $managerName",
+                                            onClick = { Privilege.openManager(ctx) }
+                                        )
+                                    }
                                 }
 
                                 Spacer(Modifier.height(10.dp))
@@ -2065,6 +2107,45 @@ private fun LaunchStep(index: Int, title: String, body: String) {
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
         }
+    }
+}
+
+@Composable
+private fun FoldHeader(
+    title: String,
+    open: Boolean,
+    onToggle: () -> Unit,
+    subtitle: String? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle() }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.primary
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = if (open) "收起" else "展开",
+            fontSize = 11.sp,
+            color = MiuixTheme.colorScheme.primary
+        )
     }
 }
 

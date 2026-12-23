@@ -7,7 +7,7 @@ import java.net.URL
 
 /** 开源仓库与版本信息（仓库名需与 Gitee / GitHub 上保持一致） */
 object AboutInfo {
-    const val VERSION_FALLBACK = "1.2.5"
+    const val VERSION_FALLBACK = "1.2.6"
     const val REPO_URL = "https://github.com/mohanli1/LedgerBoost"
     const val RELEASES_URL = "$REPO_URL/releases"
     const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
@@ -16,6 +16,7 @@ object AboutInfo {
     /** 国内镜像（Gitee） */
     const val GITEE_URL = "https://gitee.com/mohanli1/LedgerBoost"
     const val GITEE_LABEL = "gitee.com/mohanli1/LedgerBoost"
+    const val FEEDBACK_EMAIL = "mohanlii@qq.com"
     const val GITEE_ISSUES_URL = "$GITEE_URL/issues"
     private const val GITEE_TAG_PAGE = "$GITEE_URL/releases/tag"
 

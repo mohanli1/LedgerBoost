@@ -84,7 +84,7 @@ object AppPrefs {
 
     // ── 静音/振动下轻敲也触发：小米背部轻敲「静音」是切换式，已静音时再敲会切回响铃 ──
     fun isReverseTriggerEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_REVERSE_TRIGGER, true)
+        prefs(context).getBoolean(KEY_REVERSE_TRIGGER, false)
 
     fun setReverseTriggerEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_REVERSE_TRIGGER, enabled).apply()
