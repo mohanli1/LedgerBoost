@@ -57,18 +57,26 @@ object UpdateAutoCheck {
 /** 应用内下载与安装更新（APK 存在 cacheDir/updates/） */
 object UpdateInstaller {
     private const val APK_MIME = "application/vnd.android.package-archive"
-    private const val UPDATE_FILE = "update.apk"
 
-    private fun apkFile(ctx: Context): File {
-        val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
-        return File(dir, UPDATE_FILE)
-    }
+    private fun updatesDir(ctx: Context): File = File(ctx.cacheDir, "updates").apply { mkdirs() }
 
-    fun hasDownloaded(ctx: Context): Boolean = try {
-        val f = apkFile(ctx)
+    /** 安装包按版本分文件，避免旧版本缓存被误当成新版本直接安装 */
+    private fun apkFile(ctx: Context, version: String): File =
+        File(updatesDir(ctx), "update-${version.trim()}.apk")
+
+    fun hasDownloaded(ctx: Context, version: String): Boolean = try {
+        val f = apkFile(ctx, version)
         f.exists() && f.length() > 0
     } catch (_: Exception) {
         false
+    }
+
+    /** 清除所有已下载的安装包（含旧版本遗留的 update.apk） */
+    fun clearCache(ctx: Context) {
+        try {
+            updatesDir(ctx).listFiles()?.forEach { it.delete() }
+        } catch (_: Exception) {
+        }
     }
 
     fun canInstall(ctx: Context): Boolean = try {
@@ -91,7 +99,7 @@ object UpdateInstaller {
     }
 
     /** 下载 APK 到应用缓存目录；onProgress 在主线程回调 0..100 */
-    fun download(ctx: Context, url: String, onProgress: (Int) -> Unit): File {
+    fun download(ctx: Context, url: String, version: String, onProgress: (Int) -> Unit): File {
         var target = URL(url)
         var redirects = 0
         var conn: HttpURLConnection
@@ -122,8 +130,8 @@ object UpdateInstaller {
             break
         }
         val total = conn.contentLengthLong
-        val dest = apkFile(ctx)
-        val part = File(dest.parentFile, "update.apk.part")
+        val dest = apkFile(ctx, version)
+        val part = File(dest.parentFile, dest.name + ".part")
         var written = 0L
         var lastPct = -1
         try {
@@ -165,8 +173,8 @@ object UpdateInstaller {
     }
 
     /** 调起系统安装器；没有安装未知应用权限时会先跳到授权页 */
-    fun install(ctx: Context): Boolean {
-        val file = apkFile(ctx)
+    fun install(ctx: Context, version: String): Boolean {
+        val file = apkFile(ctx, version)
         if (!file.exists() || file.length() == 0L) return false
         if (!canInstall(ctx)) {
             Toast.makeText(ctx, "请先允许「安装未知应用」，返回后再点安装", Toast.LENGTH_LONG).show()
@@ -202,7 +210,7 @@ fun UpdateDialog(
 
     var downloading by remember { mutableStateOf(false) }
     var percent by remember { mutableStateOf(0) }
-    var downloaded by remember { mutableStateOf(UpdateInstaller.hasDownloaded(ctx)) }
+    var downloaded by remember { mutableStateOf(UpdateInstaller.hasDownloaded(ctx, info.version)) }
     var installingHint by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
 
@@ -225,10 +233,10 @@ fun UpdateDialog(
     fun startInApp() {
         if (downloading) return
         installingHint = ""
-        // 已下载过（比如授权安装权限后返回）直接安装
-        if (downloaded && UpdateInstaller.hasDownloaded(ctx)) {
+        // 同一版本已下载过（比如授权安装权限后返回）直接安装
+        if (downloaded && UpdateInstaller.hasDownloaded(ctx, info.version)) {
             error = ""
-            if (UpdateInstaller.install(ctx)) {
+            if (UpdateInstaller.install(ctx, info.version)) {
                 installingHint = "已打开系统安装器，按提示覆盖安装即可"
             }
             return
@@ -239,12 +247,13 @@ fun UpdateDialog(
             return
         }
         error = ""
+        UpdateInstaller.clearCache(ctx)
         downloading = true
         percent = 0
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    UpdateInstaller.download(ctx, url) { p ->
+                    UpdateInstaller.download(ctx, url, info.version) { p ->
                         mainHandler.post {
                             percent = p
                         }
@@ -252,7 +261,7 @@ fun UpdateDialog(
                 }
                 downloading = false
                 downloaded = true
-                if (UpdateInstaller.install(ctx)) {
+                if (UpdateInstaller.install(ctx, info.version)) {
                     installingHint = "下载完成，已打开系统安装器"
                 } else {
                     installingHint = "已下载完成。允许安装权限后返回，再点「安装更新」"
@@ -262,6 +271,16 @@ fun UpdateDialog(
                 error = e.message?.takeIf { it.isNotBlank() } ?: "下载失败，请重试或改用浏览器下载"
             }
         }
+    }
+
+    /** 清除缓存并重新下载当前版本安装包 */
+    fun redownload() {
+        if (downloading) return
+        UpdateInstaller.clearCache(ctx)
+        downloaded = false
+        error = ""
+        installingHint = ""
+        startInApp()
     }
 
     Dialog(
@@ -378,6 +397,19 @@ fun UpdateDialog(
                     enabled = !downloading,
                     onClick = { startInApp() },
                     modifier = Modifier.weight(1f)
+                )
+            }
+            if (downloaded && !downloading) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "重新下载安装包",
+                    fontSize = 13.sp,
+                    color = primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { redownload() }
+                        .padding(vertical = 8.dp)
                 )
             }
             Spacer(Modifier.height(8.dp))
