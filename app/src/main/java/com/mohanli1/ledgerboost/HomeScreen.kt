@@ -1129,7 +1129,7 @@ fun HomeScreen() {
                                     Spacer(Modifier.height(8.dp))
                                     SuperSwitch(
                                         title = "附带来源应用（默认关闭）",
-                                        summary = "截屏分享时附带当前前台应用的包名（如微信、支付宝），供支持它的记账软件判断支付平台、补默认账户（目前为自维护版蜜蜂记账）；其他记账软件会忽略。只取包名，不读屏幕内容，不申请应用列表权限。",
+                                        summary = "截屏分享时附带当前前台应用的包名（如微信、支付宝），供支持该字段的记账软件判断支付平台、补默认账户；其他软件会忽略。只取包名，不读屏幕内容，不申请应用列表权限。",
                                         checked = sourcePackage,
                                         onCheckedChange = { checked ->
                                             sourcePackage = checked
