@@ -81,6 +81,7 @@ class LedgerAccessibilityService : AccessibilityService() {
         /** 这些包名出现窗口变化，说明用户在系统界面里操作（音量条、控制中心、电源菜单、锁屏） */
         private val SYSTEM_UI_PACKAGES = setOf(
             "com.android.systemui",
+            "miui.systemui.plugin",
             "com.miui.securitycenter",
             "com.miui.powerkeeper",
             "com.android.settings"
@@ -742,6 +743,8 @@ class LedgerAccessibilityService : AccessibilityService() {
         if (pkg in SYSTEM_UI_PACKAGES || pkg in IGNORED_SOURCE_PACKAGES) return false
         if (pkg == imePackage) return false
         val lower = pkg.lowercase()
+        // 兜底：任何 systemui 相关进程（如 MIUI 截图预览 miui.systemui.plugin）都不作为来源
+        if (lower.contains("systemui")) return false
         if (lower.contains("launcher") || lower.contains(".home") || pkg.endsWith(".home")) return false
         return true
     }
