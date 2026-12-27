@@ -26,6 +26,7 @@ object AppPrefs {
     private const val KEY_LAUNCH_TRIGGER = "launch_trigger"
     private const val KEY_VIBRATE_COMPAT = "vibrate_compat"
     private const val KEY_MANUAL_GUARD = "manual_guard"
+    private const val KEY_SOURCE_PACKAGE = "source_package_enabled"
     private const val KEY_REVERSE_TRIGGER = "reverse_trigger"
     private const val KEY_DELAY_MS = "screenshot_delay_ms"
     private const val KEY_MAX_EDGE = "max_long_edge"
@@ -80,6 +81,14 @@ object AppPrefs {
 
     fun setManualGuardEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_MANUAL_GUARD, enabled).apply()
+    }
+
+    // ── 附带来源应用：截屏分享时把前台应用包名带给接收方（默认关闭） ──
+    fun isSourcePackageEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SOURCE_PACKAGE, false)
+
+    fun setSourcePackageEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SOURCE_PACKAGE, enabled).apply()
     }
 
     // ── 静音/振动下轻敲也触发：小米背部轻敲「静音」是切换式，已静音时再敲会切回响铃 ──

@@ -62,6 +62,22 @@ class LedgerAccessibilityService : AccessibilityService() {
         /** 保留最近几张截图文件 */
         private const val KEEP_SHOTS = 3
 
+        /** 记录前台来源包名的时效：超过这个时间没有新的窗口切换就不再附带 */
+        private const val SOURCE_PKG_MAX_AGE_MS = 10 * 60 * 1000L
+
+        /** 附带来源应用包名的 extra（与蜜蜂记账接收端约定；其他记账软件会忽略） */
+        const val EXTRA_SOURCE_PACKAGE = "beecount_source_package"
+
+        /** 明显不属于支付场景的应用：不附带（未知包名仍照传，由接收端白名单判断） */
+        private val IGNORED_SOURCE_PACKAGES = setOf(
+            "com.miui.gallery",
+            "com.android.gallery3d",
+            "com.miui.fileexplorer",
+            "com.miui.mediaviewer",
+            "com.android.documentsui",
+            "com.android.fileexplorer"
+        )
+
         /** 这些包名出现窗口变化，说明用户在系统界面里操作（音量条、控制中心、电源菜单、锁屏） */
         private val SYSTEM_UI_PACKAGES = setOf(
             "com.android.systemui",
@@ -160,6 +176,13 @@ class LedgerAccessibilityService : AccessibilityService() {
     /** 最近一个前台窗口的包名，只用于跳转后确认目标界面是否出现 */
     @Volatile private var lastForegroundPkg = ""
 
+    /** 最近一次「应用窗口」包名（过滤系统界面/自身/输入法/桌面），用于附带来源应用 */
+    @Volatile private var lastSourcePkg = ""
+    @Volatile private var lastSourceAt = 0L
+
+    /** 当前输入法包名：输入法弹窗也会发窗口事件，不能当成来源应用 */
+    private var imePackage = ""
+
     /** 最近一次出现 Like记账 窗口（非 AiQuickScanActivity 跳板）的时间 */
     @Volatile private var lastLikeJzWindowAt = 0L
 
@@ -196,6 +219,7 @@ class LedgerAccessibilityService : AccessibilityService() {
         EventLog.init(applicationContext)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         lastRingerMode = audioManager.ringerMode
+        imePackage = readImePackage()
 
         registerRingerModeReceiver()
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -280,6 +304,11 @@ class LedgerAccessibilityService : AccessibilityService() {
         ) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != "android") {
             lastForegroundPkg = pkg
+            // 来源应用只记录真正的应用窗口：系统界面/自身/输入法不算
+            if (pkg != packageName && pkg != imePackage && pkg !in SYSTEM_UI_PACKAGES) {
+                lastSourcePkg = pkg
+                lastSourceAt = SystemClock.elapsedRealtime()
+            }
         }
         if (pkg == ActionLauncher.LIKEJZ_PACKAGE) {
             val cls = event.className?.toString().orEmpty()
@@ -688,6 +717,35 @@ class LedgerAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** 读取当前输入法包名（如 com.sohu.inputmethod.sogou/.SogouIME → com.sohu.inputmethod.sogou） */
+    private fun readImePackage(): String {
+        return try {
+            val id = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            id?.substringBefore('/')?.takeIf { it.isNotBlank() } ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /** 最近一次应用窗口包名；过期、为空或明显非支付场景时返回 null */
+    private fun currentSourcePackage(): String? {
+        val pkg = lastSourcePkg
+        if (pkg.isEmpty()) return null
+        if (SystemClock.elapsedRealtime() - lastSourceAt > SOURCE_PKG_MAX_AGE_MS) return null
+        if (!isUsefulSourcePackage(pkg)) return null
+        return pkg
+    }
+
+    /** 过滤自身、系统界面、输入法、桌面、相册 / 文件管理器 */
+    private fun isUsefulSourcePackage(pkg: String): Boolean {
+        if (pkg == packageName) return false
+        if (pkg in SYSTEM_UI_PACKAGES || pkg in IGNORED_SOURCE_PACKAGES) return false
+        if (pkg == imePackage) return false
+        val lower = pkg.lowercase()
+        if (lower.contains("launcher") || lower.contains(".home") || pkg.endsWith(".home")) return false
+        return true
+    }
+
     private fun shareShot(file: File) {
         val uri: Uri = try {
             FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
@@ -703,9 +761,13 @@ class LedgerAccessibilityService : AccessibilityService() {
         }
 
         val target = AppPrefs.getTargetPackage(this).trim()
+        // 默认关闭：只有用户在设置里开启「附带来源应用」时才带包名
+        val sourcePackage =
+            if (AppPrefs.isSourcePackageEnabled(this)) currentSourcePackage() else null
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "image/jpeg"
             putExtra(Intent.EXTRA_STREAM, uri)
+            if (sourcePackage != null) putExtra(EXTRA_SOURCE_PACKAGE, sourcePackage)
             clipData = ClipData.newRawUri("screenshot", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -714,7 +776,10 @@ class LedgerAccessibilityService : AccessibilityService() {
         try {
             if (target.isNotEmpty()) {
                 startActivity(send)
-                addEvent("已发送给 $target: ${file.name}（${file.length() / 1024} KB）")
+                addEvent(
+                    "已发送给 $target: ${file.name}（${file.length() / 1024} KB）" +
+                        (sourcePackage?.let { " 来源=$it" } ?: "")
+                )
                 scheduleLaunchVerify(file.name, target)
             } else {
                 val chooser = Intent.createChooser(send, "选择记账应用").apply {

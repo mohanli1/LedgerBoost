@@ -90,6 +90,7 @@ fun HomeScreen() {
     var vibrateCompat by remember { mutableStateOf(AppPrefs.isVibrateCompatEnabled(ctx)) }
     var manualGuard by remember { mutableStateOf(AppPrefs.isManualGuardEnabled(ctx)) }
     var reverseTrigger by remember { mutableStateOf(AppPrefs.isReverseTriggerEnabled(ctx)) }
+    var sourcePackage by remember { mutableStateOf(AppPrefs.isSourcePackageEnabled(ctx)) }
     var delayMs by remember { mutableStateOf(AppPrefs.getDelayMs(ctx)) }
     var maxEdge by remember { mutableStateOf(AppPrefs.getMaxEdge(ctx)) }
     var quality by remember { mutableStateOf(AppPrefs.getQuality(ctx)) }
@@ -1124,6 +1125,17 @@ fun HomeScreen() {
                                         fontSize = 11.sp,
                                         color = summaryColor,
                                         lineHeight = 16.sp
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    SuperSwitch(
+                                        title = "附带来源应用（默认关闭）",
+                                        summary = "截屏分享时附带当前前台应用的包名（如微信、支付宝），供支持它的记账软件判断支付平台、补默认账户（目前为自维护版蜜蜂记账）；其他记账软件会忽略。只取包名，不读屏幕内容，不申请应用列表权限。",
+                                        checked = sourcePackage,
+                                        onCheckedChange = { checked ->
+                                            sourcePackage = checked
+                                            AppPrefs.setSourcePackageEnabled(ctx, checked)
+                                        },
+                                        insideMargin = DpSize(0.dp, 12.dp)
                                     )
 
                                     var advancedOpen by remember { mutableStateOf(false) }
