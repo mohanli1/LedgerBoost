@@ -36,7 +36,7 @@
 - **检查更新**：打开 App 自动检查一次，发现新版本弹窗提示（不自动更新）；也可在「关于」页手动检查。检查优先走 Gitee（国内直连），失败回退 GitHub，支持用浏览器打开发布页或 App 内下载并调起系统安装器。
 - **关于页**：开源仓库（GitHub / Gitee 镜像）、MIT 协议、致谢与检查更新。
 - **底部标签栏**：权限 / 触发 / 保活 / 关于移到屏幕下方，单手更好点。
-- **纯本地**：配置与日志只保存在本机；除「检查更新 / 下载安装包」外不联网，不上传任何数据。
+- **核心功能纯本地**：配置与日志只保存在本机；申请 `INTERNET` 权限仅用于「检查更新 / 下载安装包」（访问 Gitee / GitHub Releases），除此之外不联网，不上传任何数据。
 
 ## 下载安装
 
@@ -74,9 +74,11 @@ apksigner verify --print-certs LedgerBoost-v1.0.9-release.apk
 
 ## 构建
 
+本仓库未包含 Gradle Wrapper（没有 `gradlew`），请使用本地安装的 Gradle 构建：
+
 ```bash
-# 需要 JDK 17、Android SDK（compileSdk 34）
-./gradlew assembleRelease        # 或使用本地 Gradle 8.5 + AGP 8.2
+# 需要 JDK 17、Gradle 8.5、Android SDK（compileSdk 34）；AGP 8.2.2、Kotlin 2.0.21
+gradle assembleRelease
 ```
 
 签名信息放在仓库外的 `keystore.properties`（不提交）：
