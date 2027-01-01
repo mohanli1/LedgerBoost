@@ -47,6 +47,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /** 每次进程启动只自动检查一次更新，避免反复弹窗 */
 object UpdateAutoCheck {
@@ -98,8 +99,36 @@ object UpdateInstaller {
         }
     }
 
-    /** 下载 APK 到应用缓存目录；onProgress 在主线程回调 0..100 */
-    fun download(ctx: Context, url: String, version: String, onProgress: (Int) -> Unit): File {
+    /** 计算文件 SHA-256（小写 hex），读取失败返回 null */
+    fun sha256Of(file: File): String? = try {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(32 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** 校验文件哈希与发布说明声明一致；声明缺失或不一致均视为不通过 */
+    fun verifySha256(file: File, expectedSha256: String?): Boolean {
+        if (expectedSha256.isNullOrBlank()) return false
+        return sha256Of(file)?.equals(expectedSha256.trim(), ignoreCase = true) == true
+    }
+
+    /** 下载 APK 到应用缓存目录并校验 SHA-256；onProgress 在主线程回调 0..100 */
+    fun download(
+        ctx: Context,
+        url: String,
+        version: String,
+        expectedSha256: String?,
+        onProgress: (Int) -> Unit
+    ): File {
         var target = URL(url)
         var redirects = 0
         var conn: HttpURLConnection
@@ -163,6 +192,10 @@ object UpdateInstaller {
             runCatching { part.delete() }
             throw IllegalStateException("下载内容为空")
         }
+        if (!verifySha256(part, expectedSha256)) {
+            runCatching { part.delete() }
+            throw IllegalStateException("安装包校验失败（SHA-256 不一致），已删除，请重试或改用浏览器下载")
+        }
         if (dest.exists()) dest.delete()
         if (!part.renameTo(dest)) {
             part.copyTo(dest, overwrite = true)
@@ -172,10 +205,15 @@ object UpdateInstaller {
         return dest
     }
 
-    /** 调起系统安装器；没有安装未知应用权限时会先跳到授权页 */
-    fun install(ctx: Context, version: String): Boolean {
+    /** 调起系统安装器；安装前复验缓存包 SHA-256；没有安装未知应用权限时会先跳到授权页 */
+    fun install(ctx: Context, version: String, expectedSha256: String?): Boolean {
         val file = apkFile(ctx, version)
         if (!file.exists() || file.length() == 0L) return false
+        if (!verifySha256(file, expectedSha256)) {
+            runCatching { file.delete() }
+            Toast.makeText(ctx, "安装包校验失败（SHA-256 不一致），已删除缓存，请重新下载", Toast.LENGTH_LONG).show()
+            return false
+        }
         if (!canInstall(ctx)) {
             Toast.makeText(ctx, "请先允许「安装未知应用」，返回后再点安装", Toast.LENGTH_LONG).show()
             openInstallPermission(ctx)
@@ -233,11 +271,18 @@ fun UpdateDialog(
     fun startInApp() {
         if (downloading) return
         installingHint = ""
-        // 同一版本已下载过（比如授权安装权限后返回）直接安装
+        // 发布说明没有声明 SHA-256 时不走应用内安装，避免装上无法校验的安装包
+        if (info.sha256.isNullOrBlank()) {
+            error = "该版本未提供 SHA-256 校验值，为安全起见请改用「浏览器下载」到发布页获取安装包"
+            return
+        }
+        // 同一版本已下载过（比如授权安装权限后返回）直接安装，安装前会复验哈希
         if (downloaded && UpdateInstaller.hasDownloaded(ctx, info.version)) {
             error = ""
-            if (UpdateInstaller.install(ctx, info.version)) {
+            if (UpdateInstaller.install(ctx, info.version, info.sha256)) {
                 installingHint = "已打开系统安装器，按提示覆盖安装即可"
+            } else {
+                downloaded = UpdateInstaller.hasDownloaded(ctx, info.version)
             }
             return
         }
@@ -253,7 +298,7 @@ fun UpdateDialog(
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    UpdateInstaller.download(ctx, url, info.version) { p ->
+                    UpdateInstaller.download(ctx, url, info.version, info.sha256) { p ->
                         mainHandler.post {
                             percent = p
                         }
@@ -261,7 +306,7 @@ fun UpdateDialog(
                 }
                 downloading = false
                 downloaded = true
-                if (UpdateInstaller.install(ctx, info.version)) {
+                if (UpdateInstaller.install(ctx, info.version, info.sha256)) {
                     installingHint = "下载完成，已打开系统安装器"
                 } else {
                     installingHint = "已下载完成。允许安装权限后返回，再点「安装更新」"

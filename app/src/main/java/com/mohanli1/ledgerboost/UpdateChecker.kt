@@ -30,13 +30,14 @@ object AboutInfo {
     internal fun giteeTagPage(tag: String) = "$GITEE_TAG_PAGE/$tag"
 }
 
-/** 解析出的新版本信息：版本号、发布页、APK 附件地址、更新说明、来源 */
+/** 解析出的新版本信息：版本号、发布页、APK 附件地址、更新说明、来源、APK 的 SHA-256（发布说明中整行声明，缺失为 null） */
 data class UpdateInfo(
     val version: String,
     val pageUrl: String,
     val apkUrl: String?,
     val notes: String,
-    val source: String
+    val source: String,
+    val sha256: String? = null
 )
 
 sealed class UpdateResult {
@@ -103,13 +104,15 @@ object UpdateChecker {
     ): UpdateResult {
         val version = tagRaw.trim().removePrefix("v").removePrefix("V")
         if (version.isBlank()) return UpdateResult.Failed("Release 信息不完整")
-        val notes = json.optString("body").trim().take(1200)
+        val body = json.optString("body")
+        val notes = body.trim().take(1200)
         val info = UpdateInfo(
             version = version,
             pageUrl = pageUrl,
             apkUrl = pickApkAsset(json),
             notes = notes,
-            source = source
+            source = source,
+            sha256 = parseSha256(body)
         )
         return if (isNewer(version, currentVersion(context))) {
             UpdateResult.Newer(info)
@@ -162,6 +165,14 @@ object UpdateChecker {
             Fetch.Err("网络不可用")
         }
     }
+
+    /**
+     * 从 Release 正文解析 APK 的 SHA-256：只认整行 `SHA-256: <64 位 hex>`，
+     * 避免误取正文里证书指纹等其他哈希；hex 大小写均可，统一转小写。缺失返回 null。
+     */
+    fun parseSha256(body: String): String? =
+        Regex("""(?m)^SHA-256: ([0-9a-fA-F]{64})\s*$""")
+            .find(body)?.groupValues?.get(1)?.lowercase()
 
     /** 比较 x.y.z 版本号，remote 更新时返回 true */
     fun isNewer(remote: String, current: String): Boolean {
