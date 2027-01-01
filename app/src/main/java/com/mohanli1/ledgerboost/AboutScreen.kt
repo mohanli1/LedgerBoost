@@ -140,7 +140,7 @@ fun AboutTab(
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "把背部轻敲 / AI 键变成记账入口：静音触发或快捷方式触发，可执行支持的记账软件（默认 Like记账）快捷指令或截屏分享。纯本地运行，配置与日志只保存在本机。",
+                    text = "把背部轻敲 / AI 键变成记账入口：静音触发或快捷方式触发，可执行支持的记账软件（默认 Like记账）快捷指令或截屏分享。核心功能纯本地运行，配置与日志只保存在本机；仅检查更新 / 下载安装包时联网。",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     color = summaryColor
